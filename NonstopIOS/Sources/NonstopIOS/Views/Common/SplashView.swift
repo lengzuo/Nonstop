@@ -13,7 +13,7 @@ struct SplashView: View {
 
     private enum Metrics {
         static let symbolSize: CGFloat = 148
-        static let wordmarkWidth: CGFloat = 164
+        static let wordmarkWidth: CGFloat = 152
         static let wordmarkRise: CGFloat = 6
         static let lockupSpacing: CGFloat = 20
         static let drawDuration: TimeInterval = 1.1
