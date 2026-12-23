@@ -112,18 +112,13 @@ extension PlaybackViewModel {
         )
     }
 
+    private static let codecList = TextPattern(#"codecs="([^"]+)""#)
+
     static func extractCodec(from mimeType: String) -> String {
         if mimeType.contains("mpegURL") || mimeType.contains("m3u8") { return "HLS" }
-        if let range = mimeType.range(of: #"codecs="([^"]+)""#, options: .regularExpression) {
-            let matched = String(mimeType[range])
-            if let valueRange = matched.range(of: #"(?<==)[^"]+"#, options: .regularExpression) {
-                let codecs = String(matched[valueRange])
-                    .trimmingCharacters(in: CharacterSet(charactersIn: "\""))
-                let first =
-                    codecs.components(separatedBy: ",").first?
-                    .trimmingCharacters(in: .whitespaces) ?? codecs
-                return first.components(separatedBy: ".").first ?? first
-            }
+        if let codecs = codecList.firstCapture(in: mimeType) {
+            let first = codecs.components(separatedBy: ",")[0].trimmingCharacters(in: .whitespaces)
+            return first.components(separatedBy: ".")[0]
         }
         if mimeType.contains("mp4") { return "mp4" }
         if mimeType.contains("webm") { return "webm" }

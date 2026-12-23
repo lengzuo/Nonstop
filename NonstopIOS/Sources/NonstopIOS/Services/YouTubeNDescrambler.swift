@@ -15,9 +15,10 @@ import os.log
 /// A production implementation would port the n-cipher to JavaScriptCore by extracting
 /// the cipher function from player.js at runtime.
 actor YouTubeNDescrambler {
+    private static let playerVersion = TextPattern(#"/s/player/([a-f0-9]{8})/"#)
     static let shared = YouTubeNDescrambler()
 
-    private let log = Logger(subsystem: "com.pehban.nonstop", category: "NDescramble")
+    private let log = Logger(subsystem: appSubsystem, category: "NDescramble")
 
     /// player.js temp file path once downloaded.
     private var cachedPlayerJSPath: String?
@@ -134,13 +135,7 @@ actor YouTubeNDescrambler {
             let html = String(data: data, encoding: .utf8)
         else { return nil }
 
-        // Match /s/player/XXXXXXXX/ (8 lowercase hex chars).
-        guard let range = html.range(of: #"/s/player/([a-f0-9]{8})/"#, options: .regularExpression) else { return nil }
-        // e.g. "/s/player/c2f7551f/" → ["", "s", "player", "c2f7551f", ""]
-        let parts = String(html[range]).components(separatedBy: "/")
-        guard parts.count >= 2 else { return nil }
-        let version = parts[parts.count - 2]
-        return version.isEmpty ? nil : version
+        return Self.playerVersion.firstCapture(in: html)
     }
 
     // MARK: - Solver file discovery
@@ -303,7 +298,7 @@ actor YouTubeNDescrambler {
     // non-embeddable videos; with VISITOR_INFO1_LIVE seeded, YouTube generates the URL
     // with spc= (self-authenticated CDN token) so per-quality segments succeed at the CDN.
     private static func fetchHLSPlaylistURLViaCookieSeeding(videoId: String) async -> URL? {
-        let log = Logger(subsystem: "com.pehban.nonstop", category: "NDescramble")
+        let log = Logger(subsystem: appSubsystem, category: "NDescramble")
 
         // Step 1: GET watch page with Safari UA to seed youtube.com cookies.
         guard let watchURL = URL(string: "https://www.youtube.com/watch?v=\(videoId)") else { return nil }
