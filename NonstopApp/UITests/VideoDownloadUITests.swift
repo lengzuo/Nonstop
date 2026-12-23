@@ -251,8 +251,8 @@ final class VideoDownloadUITests: XCTestCase {
         searchField.tap()
         searchField.typeText("MKBHD")
 
-        // Dismiss keyboard and wait for results.
-        app.keyboards.buttons["search"].firstMatch.tap()
+        // Submit with Return: the software keyboard is absent when the Simulator has a hardware keyboard.
+        searchField.typeText("\n")
 
         guard let card = UITestHelpers.waitForVideoCards(in: app, timeout: 30) else {
             try captureAndSkip("No search results — network unavailable", in: app)

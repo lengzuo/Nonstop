@@ -99,7 +99,7 @@ final class ChannelViewUITests: XCTestCase {
         }
         bar.tap()
         bar.typeText(query)
-        app.keyboards.buttons["search"].firstMatch.tap()
+        bar.typeText("\n")
     }
 
     /// Opens the player from the first search result, then navigates back to get the
