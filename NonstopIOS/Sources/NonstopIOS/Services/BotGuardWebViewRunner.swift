@@ -76,6 +76,17 @@ public final class BotGuardWebViewRunner: NSObject {
         mintCallbackReady && (mintExpiry.map { Date() < $0 } ?? false)
     }
 
+    private static let warmUpDelays: [Duration] = [.seconds(1), .seconds(30), .seconds(120)]
+
+    /// Prepares BotGuard once for the app, so that the first video does not wait for it.
+    /// The delays keep the web view out of the launch and space out the retries.
+    func warmUp() async {
+        for delay in Self.warmUpDelays {
+            guard (try? await Task.sleep(for: delay)) != nil, !isReady else { return }
+            await prepare()
+        }
+    }
+
     /// Runs the full BotGuard WAA pipeline in WKWebView.
     ///
     /// Multiple concurrent callers `await` the same in-progress task — only one WKWebView

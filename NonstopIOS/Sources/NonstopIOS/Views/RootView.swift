@@ -51,6 +51,9 @@ public struct RootView: View {
         }
         .tint(AppTheme.Palette.accent)
         .preferredColorScheme(.dark)
+        #if canImport(WebKit)
+        .task { await BotGuardWebViewRunner.shared.warmUp() }
+        #endif
         .overlay {
             if showsSplash {
                 SplashView { showsSplash = false }

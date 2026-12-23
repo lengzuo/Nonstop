@@ -56,19 +56,10 @@ struct NetworkThrottlingTests {
         }
     }
 
-    @Test("allowedPrefetchDataTypes on WiFi includes endCards and deArrowBranding")
-    func allowedTypesOnWiFiIncludesAllTypes() async {
-        // We can't force WiFi in tests, but we can verify the full set has 5 items.
-        // When running on a development machine (typically WiFi), this should pass.
+    @Test("A prefetch never asks for end cards, which cost a second player request")
+    func allowedTypesNeverIncludeEndCards() async {
         let allowed = await VideoPreloadCache.shared.allowedPrefetchDataTypes
-        if allowed.count == 5 {
-            #expect(allowed.contains("endCards"))
-            #expect(allowed.contains("deArrowBranding"))
-        }
-        // If cellular (3 items), endCards + deArrow are excluded — that's also valid.
-        #expect(
-            allowed.count == 0 || allowed.count == 3 || allowed.count == 5,
-            "Expected 0 (offline), 3 (cellular), or 5 (WiFi) allowed types")
+        #expect(!allowed.contains("endCards"))
     }
 
     // MARK: - Queue depth + cellular cap relationship

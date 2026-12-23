@@ -100,29 +100,16 @@ public struct VideoCardView: View {
             localProgress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
         }
         .task(id: video.id) {
-            await VideoPreloadCache.shared.prefetch(
+            await VideoPreloadCache.shared.prefetchWhileVisible(
                 videoId: video.id,
                 sponsorCategories: store.settings.activeSponsorCategories,
-                authToken: authService.accessToken,
-                priority: .visible
+                authToken: authService.accessToken
             )
-            // Pre-warm BotGuardWebViewRunner when cards scroll into view so the
-            // WKWebView youtube.com context is ready before the user taps. Only
-            // runs once — isReady short-circuits all subsequent calls (~0ms).
-            // fix16: Await BotGuard BEFORE preWarm so its SOCS cookie is in the shared
-            // .default() WKWebView data store before extractHLSURL creates its WKWebView.
-            // Without this, uN7uKLsGRWw (rqh=1) hits a GDPR redirect on a cold data store
-            // and times out at 40 s. With the SOCS cookie already set, extraction is ~2 s.
-            // BotGuard.prepare() is idempotent (no-op if already ready, or coalescences with
-            // an ongoing task), so all card tasks joining the same prepare() call pay ≤8 s
-            // total — not per-card.
-            #if canImport(WebKit)
+        }
+        #if os(macOS)
+        .task(id: video.id) {
+            // BotGuard sets the SOCS cookie that the extractor needs, so it must finish first.
             await BotGuardWebViewRunner.shared.prepare()
-            // iOS uses TOS player (WKWebView embed) by default — HLS URLs are never
-            // consumed there, so pre-warming the HLS extractor is pure waste and the
-            // primary source of the SlowLoad NON_FATAL (4497ms per card on scroll).
-            // Mac/tvOS still use AVPlayer and need the pre-warm.
-            #if !os(iOS)
             if !video.isShort
                 && YouTubeWebViewHLSExtractor.activePreWarmLoops < YouTubeWebViewHLSExtractor.maxPreWarmLoops
             {
@@ -161,9 +148,8 @@ public struct VideoCardView: View {
                     if stillCached { break outer }
                 }
             }
-            #endif
-            #endif
         }
+        #endif
         .contextMenu {
             #if !os(tvOS)
             if let shareURL = video.shareURL {
@@ -604,19 +590,6 @@ public struct VideoCardView: View {
             .task(id: video.id) {
                 // Reset so a reused card slot always tries the primary URL for the new video.
                 thumbnailFallbackIndex = -1
-                #if canImport(WebKit)
-                await BotGuardWebViewRunner.shared.prepare()
-                #if !os(iOS)
-                if !video.isShort {
-                    let videoId = video.id
-                    while !Task.isCancelled {
-                        await YouTubeWebViewHLSExtractor.preWarm(videoId: videoId)
-                        if await VideoPreloadCache.shared.cachedWKHLSURL(for: videoId) != nil { break }
-                        try? await Task.sleep(nanoseconds: 4_000_000_000)
-                    }
-                }
-                #endif
-                #endif
             }
         }
     }

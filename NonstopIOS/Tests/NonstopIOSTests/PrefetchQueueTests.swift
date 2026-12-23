@@ -45,4 +45,19 @@ struct PrefetchQueueTests {
     func maxWorkersWiFiIs5() {
         #expect(VideoPreloadCache.maxWorkersWiFi == 5)
     }
+
+    @Test("Only the first cards on screen get a prefetch slot, and a card that leaves frees its slot")
+    func visibleSlotsAreLimited() {
+        var slots = VisiblePrefetchSlots()
+        for index in 0..<VisiblePrefetchSlots.capacity {
+            let isAcquired = slots.acquire("video\(index)")
+            #expect(isAcquired)
+        }
+        let isLateCardAcquired = slots.acquire("late")
+        #expect(!isLateCardAcquired)
+
+        slots.release("video0")
+        let isAcquiredAfterRelease = slots.acquire("late")
+        #expect(isAcquiredAfterRelease)
+    }
 }
