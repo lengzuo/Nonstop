@@ -259,6 +259,11 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         return raw  // raw is inline JS
     }
 
+    private static let playerScriptPatterns = [
+        TextPattern(#"["'](/s/player/[a-f0-9]+/player_ias\.vflset/[^"'/]+/base\.js)["']"#),
+        TextPattern(#"src\s*=\s*["']([^"']*player[^"']*\.js)["']"#),
+    ]
+
     /// Fetches YouTube's current player JS by extracting the player URL from the homepage.
     /// Used as a fallback when the WAA Create binary proto parse cannot provide an interpreter URL.
     private func fetchInterpreterFromYouTube() async throws -> String {
@@ -268,7 +273,7 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         }
         var homeReq = URLRequest(url: homeURL, timeoutInterval: 12)
         homeReq.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15",
+            BrowserUserAgent.safariOnMac(version: "15.5"),
             forHTTPHeaderField: "User-Agent"
         )
         let (htmlData, _) = try await session.data(for: homeReq)
@@ -276,16 +281,8 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
             throw BotGuardError.challengeParseError("YouTube homepage: invalid UTF-8")
         }
         // Match the player JS path: /s/player/<hash>/player_ias.vflset/<locale>/base.js
-        let patterns = [
-            #"["'](/s/player/[a-f0-9]+/player_ias\.vflset/[^"'/]+/base\.js)["']"#,
-            #"src\s*=\s*["']([^"']*player[^"']*\.js)["']"#,
-        ]
-        for pattern in patterns {
-            if let regex = try? NSRegularExpression(pattern: pattern),
-                let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-                let range = Range(match.range(at: 1), in: html)
-            {
-                let path = String(html[range])
+        for pattern in Self.playerScriptPatterns {
+            if let path = pattern.firstCapture(in: html) {
                 let fullURL: String
                 if path.hasPrefix("//") {
                     fullURL = "https:\(path)"

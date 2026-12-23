@@ -15,3 +15,4 @@ with new evidence. Each ADR is ≤ 40 lines and uses `template.md`'s MADR-minima
 | [0008](0008-standby-swap-disabled.md) | Shorts standby-swap "instant swipe" promotion is permanently disabled | accepted |
 | [0009](0009-docs-live-with-code.md) | Non-secret docs live in the public repo, with code | accepted |
 | [0010](0010-engine-choice-for-background-and-audio-only.md) | Choose the iOS playback engine once, at open time, for background play and audio-only | accepted |
+| [0011](0011-background-playback-off-by-default.md) | Background playback is off by default | accepted |

@@ -46,12 +46,13 @@ run-sim:
 build-tvos:
     xcodebuild build -workspace {{workspace}} -scheme "Nonstop TV" -destination "platform=tvOS Simulator,name={{tv_sim}}" -derivedDataPath {{derived}} CODE_SIGNING_ALLOWED=NO -quiet
 
+# one test at a time: many tests share NotificationCenter and the .shared stores
 test-unit:
-    cd {{package}} && swift test --parallel 2>&1 | tail -30
+    cd {{package}} && swift test --no-parallel 2>&1 | tail -30
 
 # filter: `just test-unit-filter HLSManifestParserTests`
 test-unit-filter name:
-    cd {{package}} && swift test --filter {{name}} 2>&1 | tail -40
+    cd {{package}} && swift test --no-parallel --filter {{name}} 2>&1 | tail -40
 
 # temporary until WS3-T3.4 adds the Smoke/Live test plans
 test-ui-legacy:

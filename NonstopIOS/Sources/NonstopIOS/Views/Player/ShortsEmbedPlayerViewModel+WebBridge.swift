@@ -5,7 +5,7 @@ import WebKit
 import os
 import NonstopIOSCore
 
-private let shortsLog = Logger(subsystem: "com.pehban.nonstop", category: "ShortsPlayer")
+private let shortsLog = Logger(subsystem: appSubsystem, category: "ShortsPlayer")
 
 // MARK: - JS Message Handling
 //
@@ -39,11 +39,7 @@ extension ShortsEmbedPlayerViewModel {
             shortsLog.notice(
                 "[\(self.logTag, privacy: .public)] [ytCallback] JS<->Swift bridge ping received — videoId=\(self.videoId, privacy: .public)"
             )
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsplayer.bridge" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsplayer.bridge")
 
         case "ready":
             // STALE-LOAD GUARD: if loadShort(video:) was called again before this
@@ -98,11 +94,7 @@ extension ShortsEmbedPlayerViewModel {
                 // UI observers (ShortsPlayerView.onChange(of: vm.playerError) etc.).
                 break
             }
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsplayer.ready" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsplayer.ready")
             // Kick off SponsorBlock segment loading for this Short — parity with
             // TOSPlayerViewModel+WebBridge.swift's "ready" case.
             sponsorTask?.cancel()
@@ -133,22 +125,14 @@ extension ShortsEmbedPlayerViewModel {
                 shortsLog.notice(
                     "[\(self.logTag, privacy: .public)] [ytCallback] stateChange → paused videoId=\(self.videoId, privacy: .public)"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.shortsplayer.paused" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("shortsplayer.paused")
             } else {
                 shortsLog.notice(
                     "[\(self.logTag, privacy: .public)] [ytCallback] stateChange → \(raw) videoId=\(self.videoId, privacy: .public)"
                 )
             }
             if playerState == .playing {
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.shortsplayer.playing" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("shortsplayer.playing")
             }
 
         case "diag":
@@ -192,11 +176,7 @@ extension ShortsEmbedPlayerViewModel {
                 shortsLog.notice(
                     "[\(self.logTag, privacy: .public)] [ytCallback] first tick — state=\(s) t=\(t, format: .fixed(precision: 2))s videoId=\(self.videoId, privacy: .public)"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.shortsplayer.tickstarted" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("shortsplayer.tickstarted")
             }
             let wasActivelyPlaying = playerState == .playing || playerState == .buffering
             let isNowActivelyPlaying = newState == .playing || newState == .buffering
@@ -204,21 +184,13 @@ extension ShortsEmbedPlayerViewModel {
                 shortsLog.notice(
                     "[\(self.logTag, privacy: .public)] [ytCallback] tick detected active playback (state=\(s)) — firing playing notification videoId=\(self.videoId, privacy: .public)"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.shortsplayer.playing" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("shortsplayer.playing")
             }
             if newState != playerState {
                 shortsLog.notice(
                     "[\(self.logTag, privacy: .public)] [ytCallback] tick state: \(self.playerState.rawValue) → \(s) at t=\(t, format: .fixed(precision: 1))s videoId=\(self.videoId, privacy: .public)"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.shortsplayer.state.\(s)" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("shortsplayer.state.\(s)")
             }
             playerState = newState
             checkSponsorSkip(at: t)
@@ -254,11 +226,7 @@ extension ShortsEmbedPlayerViewModel {
             shortsLog.notice(
                 "[\(self.logTag, privacy: .public)] [ytCallback] ❌ player error \(code) (\(errName)) text='\(errText)' isFatal=\(self.playerError?.isFatal ?? false) videoId=\(self.videoId, privacy: .public)"
             )
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsplayer.error.\(code)" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsplayer.error.\(code)")
 
         default:
             break

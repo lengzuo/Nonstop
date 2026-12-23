@@ -139,7 +139,8 @@ public extension Video {
         switch viewCount {
         case 0..<1_000: return "\(viewCount) views"
         case 1_000..<1_000_000: return String(format: "%.1fK views", Double(viewCount) / 1_000)
-        default: return String(format: "%.1fM views", Double(viewCount) / 1_000_000)
+        case 1_000_000..<1_000_000_000: return String(format: "%.1fM views", Double(viewCount) / 1_000_000)
+        default: return String(format: "%.1fB views", Double(viewCount) / 1_000_000_000)
         }
     }
 

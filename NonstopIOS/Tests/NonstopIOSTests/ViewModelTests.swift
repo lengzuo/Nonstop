@@ -23,8 +23,8 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     // MARK: - Configurable return values
 
     var homeResult: VideoGroup = VideoGroup(title: "Home", videos: [])
+    var homeHandler: ((String?) throws -> VideoGroup)?
     var homeRowsResult: [VideoGroup] = []
-    var homeRowsHandler: ((String?) throws -> [VideoGroup])?
     var subscriptionsHandler: ((String?) throws -> VideoGroup)?
     var subscriptionsResult: VideoGroup = VideoGroup(title: "Subs", videos: [])
     var historyResult: VideoGroup = VideoGroup(title: "History", videos: [])
@@ -66,13 +66,13 @@ final class MockInnerTubeAPI: InnerTubeAPIProtocol {
     func fetchHome(continuationToken: String?) async throws -> VideoGroup {
         calls.append(Call(method: "fetchHome", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
+        if let handler = homeHandler { return try handler(continuationToken) }
         return homeResult
     }
 
     func fetchHomeRows(continuationToken: String?) async throws -> [VideoGroup] {
         calls.append(Call(method: "fetchHomeRows", args: [continuationToken ?? "nil"]))
         if let e = errorToThrow { throw e }
-        if let handler = homeRowsHandler { return try handler(continuationToken) }
         return homeRowsResult
     }
 
@@ -280,75 +280,10 @@ private func makeSearchViewModel(api: any InnerTubeAPIProtocol) -> SearchViewMod
 @MainActor
 struct HomeViewModelTests {
 
-    @Test("load() calls fetchHomeRows and fetchSubscriptions")
-    func loadCallsBothFetches() async {
-        let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: [makeVideo("vid_0000001")])]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [makeVideo("vid_0000002")])
-
-        let vm = HomeViewModel(api: mock)
-        defer { vm.cancel() }
-        vm.load()
-        await waitForTasks(until: {
-            let methods = mock.calls.map(\.method)
-            return methods.contains("fetchHomeRows") && methods.contains("fetchSubscriptions")
-        })
-
-        let methods = mock.calls.map(\.method)
-        #expect(methods.contains("fetchHomeRows"))
-        #expect(methods.contains("fetchSubscriptions"))
-    }
-
-    @Test("After load() completes, isRefreshing is false")
-    func loadResetsIsRefreshing() async {
-        let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: [makeVideo("vid_0000001")])]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
-
-        let vm = HomeViewModel(api: mock)
-        defer { vm.cancel() }
-        vm.load()
-        await waitForTasks()
-
-        #expect(!vm.isRefreshing)
-    }
-
-    @Test("Home section is populated with videos from fetchHomeRows")
-    func homeSectionPopulated() async {
-        let mock = MockInnerTubeAPI()
-        let video = makeVideo("vid_0000001")
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: [video])]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
-
-        let vm = HomeViewModel(api: mock)
-        defer { vm.cancel() }
-        vm.load()
-        await waitForTasks(until: {
-            vm.sections.first { $0.section.type == .home }?.videos.isEmpty == false
-        })
-
-        let homeState = vm.sections.first { $0.section.type == .home }
-        #expect(homeState?.videos.isEmpty == false)
-    }
-
-    @Test("mergedVideos interleaves rec and sub videos")
-    func mergedVideosInterleaves() async {
-        let mock = MockInnerTubeAPI()
-        let recVideos = (0..<8).map { makeVideo("rec\($0)_AAAAAA") }
-        let subVideos = (0..<4).map { makeVideo("sub\($0)_BBBBBB") }
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: recVideos)]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: subVideos)
-
-        let vm = HomeViewModel(api: mock)
-        defer { vm.cancel() }
-        vm.load()
-        await waitForTasks()
-
-        // mergedVideos inserts 1 sub every 4 recs; total should be > 8
-        #expect(vm.mergedVideos.count > 8)
-        // Subscription videos should appear in merged list
-        let ids = Set(vm.mergedVideos.map(\.id))
-        #expect(ids.contains("sub0_BBBBBB"))
+    private func makeSignedInHome(_ mock: MockInnerTubeAPI) async -> HomeViewModel {
+        let vm = HomeViewModel(api: mock, localSubscriptions: { [] })
+        await vm.updateAuthToken("token")
+        return vm
     }
 
     private func makePage(_ prefix: String, _ token: String?, isShort: Bool = false) -> VideoGroup {
@@ -359,75 +294,175 @@ struct HomeViewModelTests {
         return VideoGroup(title: prefix, videos: videos, nextPageToken: page < 3 ? "\(page + 1)" : nil)
     }
 
-    @Test("Regular subscription videos found while the Shorts row preloads appear in the grid")
-    func shortsPreloadKeepsRegularVideosInGrid() async {
+    @Test("Signed in: Home shows the subscriptions feed only")
+    func homeShowsSubscriptions() async {
+        let mock = MockInnerTubeAPI()
+        mock.homeResult = VideoGroup(title: "Rec", videos: [makeVideo("rec_0000001")])
+        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [makeVideo("sub_0000001")])
+
+        let vm = await makeSignedInHome(mock)
+        defer { vm.cancel() }
+        await waitForTasks(until: { !vm.isRefreshing })
+
+        #expect(vm.source == .subscriptions)
+        #expect(vm.videos.map(\.id) == ["sub_0000001"])
+        #expect(!vm.showsSubscribeHint)
+        #expect(!mock.calls.contains { $0.method == "fetchHome" })
+    }
+
+    @Test("No subscription videos: Home shows the recommended feed with the hint")
+    func homeFallsBackToRecommended() async {
+        let mock = MockInnerTubeAPI()
+        mock.homeResult = VideoGroup(title: "Rec", videos: [makeVideo("rec_0000001")])
+
+        let vm = await makeSignedInHome(mock)
+        defer { vm.cancel() }
+        await waitForTasks(until: { !vm.isRefreshing })
+
+        #expect(vm.source == .recommended)
+        #expect(vm.videos.map(\.id) == ["rec_0000001"])
+        #expect(vm.showsSubscribeHint)
+    }
+
+    @Test("No subscription and no recommended videos: Home shows the popular search")
+    func homeFallsBackToPopular() async {
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(title: "Search", videos: [makeVideo("pop_0000001")])
+
+        let vm = await makeSignedInHome(mock)
+        defer { vm.cancel() }
+        await waitForTasks(until: { !vm.isRefreshing })
+
+        #expect(vm.source == .popular)
+        #expect(vm.videos.map(\.id) == ["pop_0000001"])
+    }
+
+    @Test("Signed out: Home shows the locally followed channels and asks for no account feed")
+    func signedOutHomeShowsLocalSubscriptions() async {
+        let mock = MockInnerTubeAPI()
+        let local = [makeVideo("loc_0000001")]
+
+        let vm = HomeViewModel(api: mock, localSubscriptions: { local })
+        defer { vm.cancel() }
+        await vm.updateAuthToken(nil)
+        await waitForTasks(until: { !vm.isRefreshing })
+
+        #expect(vm.source == .subscriptions)
+        #expect(vm.videos.map(\.id) == ["loc_0000001"])
+        #expect(!mock.calls.contains { $0.method == "fetchSubscriptions" || $0.method == "fetchHome" })
+    }
+
+    @Test("A token refresh does not reload the feed")
+    func tokenRefreshDoesNotReload() async {
+        let mock = MockInnerTubeAPI()
+        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [makeVideo("sub_0000001")])
+
+        let vm = await makeSignedInHome(mock)
+        defer { vm.cancel() }
+        await waitForTasks(until: { !vm.isRefreshing })
+        await vm.updateAuthToken("new-token")
+        await waitForTasks()
+
+        #expect(mock.calls.filter { $0.method == "fetchSubscriptions" }.count == 1)
+    }
+
+    @Test("loadMore asks for one page when that page adds cards")
+    func loadMoreLoadsOnePage() async {
         let mock = MockInnerTubeAPI()
         mock.subscriptionsHandler = { self.makePage("sub", $0) }
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
-        await waitForTasks(until: { vm.homeRegularVideos.count == 40 })
+        await waitForTasks(until: { !vm.isRefreshing })
+        vm.loadMore()
+        await waitForTasks(until: { !vm.isLoadingMore })
 
-        #expect(vm.homeRegularVideos.count == 40)
+        #expect(vm.homeRegularVideos.count == 20)
+        #expect(mock.calls.filter { $0.method == "fetchSubscriptions" }.map(\.args) == [["nil"], ["1"]])
+        #expect(vm.hasMorePages)
     }
 
-    @Test("loadMoreMerged continues past a page that adds no card to the grid")
-    func loadMoreMergedSkipsShortsOnlyPage() async {
+    @Test("The Shorts row preload does not use the pages of the video grid")
+    func shortsPreloadLeavesGridPagesAlone() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsHandler = { [self.makePage("rec", $0, isShort: $0 == "1")] }
+        mock.subscriptionsHandler = { self.makePage("sub", $0) }
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks(until: { !vm.isRefreshing })
-        vm.loadMoreMerged()
+        await waitForShortPreloadCompletion(vm)
+
+        #expect(vm.homeRegularVideos.count == 10)
+        #expect(mock.calls.filter { $0.method == "fetchSubscriptions" }.count == 1)
+    }
+
+    @Test("loadMore continues past a page that adds no card to the grid")
+    func loadMoreSkipsShortsOnlyPage() async {
+        let mock = MockInnerTubeAPI()
+        mock.subscriptionsHandler = { self.makePage("sub", $0, isShort: $0 == "1") }
+
+        let vm = await makeSignedInHome(mock)
+        defer { vm.cancel() }
+        await waitForTasks(until: { !vm.isRefreshing })
+        vm.loadMore()
         await waitForTasks(until: { vm.homeRegularVideos.count == 20 })
 
         #expect(vm.homeRegularVideos.count == 20)
     }
 
-    @Test("loadMoreMerged retries the same page after a failed request")
-    func loadMoreMergedRetriesAfterFailure() async {
+    @Test("A failed loadMore shows the failure and the next call asks for the same page")
+    func loadMoreRetriesAfterFailure() async {
         struct TestError: Error {}
         let mock = MockInnerTubeAPI()
         var isFailing = true
-        mock.homeRowsHandler = {
+        mock.subscriptionsHandler = {
             if $0 != nil, isFailing { throw TestError() }
-            return [self.makePage("rec", $0)]
+            return self.makePage("sub", $0)
         }
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks(until: { !vm.isRefreshing })
-        vm.loadMoreMerged()
-        await waitForTasks(until: {
-            mock.calls.contains { $0.args == ["1"] } && !vm.sections.contains { $0.isLoadingMore }
-        })
+        vm.loadMore()
+        await waitForTasks(until: { vm.didFailLoadingMore })
+        #expect(vm.didFailLoadingMore)
+        #expect(vm.hasMorePages)
         #expect(vm.homeRegularVideos.count == 10)
 
         isFailing = false
-        await waitForTasks()
-        vm.loadMoreMerged()
+        vm.loadMore()
         await waitForTasks(until: { vm.homeRegularVideos.count == 20 })
 
         #expect(vm.homeRegularVideos.count == 20)
+        #expect(!vm.didFailLoadingMore)
     }
 
-    @Test("mergedVideos with empty subs returns only recs")
-    func mergedVideosEmptySubsReturnsRecs() async {
+    @Test("After the feed ends, loadMore gets the remainder of each shelf, then the feed has no more pages")
+    func loadMoreDrainsShelvesAfterFeedEnds() async {
         let mock = MockInnerTubeAPI()
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: [makeVideo("vid_AAAAAAA")])]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
+        mock.homeHandler = { token in
+            switch token {
+            case nil:
+                VideoGroup(videos: [makeVideo("rec_first")], nextPageToken: "feed-1", shelfTokens: ["shelf-a"])
+            case "feed-1":
+                VideoGroup(videos: [makeVideo("rec_second")], shelfTokens: ["shelf-b"])
+            default:
+                VideoGroup(videos: [makeVideo("rec_\(token ?? "")")])
+            }
+        }
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
-        await waitForTasks()
+        await waitForTasks(until: { !vm.isRefreshing })
+        for expectedCount in 2...4 {
+            vm.loadMore()
+            await waitForTasks(until: { vm.videos.count == expectedCount && !vm.isLoadingMore })
+        }
 
-        let recs = vm.sections.first { $0.section.type == .home }?.videos ?? []
-        #expect(vm.mergedVideos == recs)
+        #expect(vm.videos.map(\.id) == ["rec_first", "rec_second", "rec_shelf-a", "rec_shelf-b"])
+        let sentTokens = mock.calls.filter { $0.method == "fetchHome" }.flatMap(\.args)
+        #expect(sentTokens == ["nil", "feed-1", "shelf-a", "shelf-b"])
+        #expect(!vm.hasMorePages)
     }
 
     @Test("homeRegularVideos excludes Shorts and homeShortsVideos contains only Shorts")
@@ -435,18 +470,14 @@ struct HomeViewModelTests {
         let mock = MockInnerTubeAPI()
         let regularVideo = makeVideo("reg0_AAAA")
         let shortVideo = Video(id: "srt0_BBBB", title: "A Short", channelTitle: "Channel", isShort: true)
-        mock.homeRowsResult = [VideoGroup(title: "Rec", videos: [regularVideo, shortVideo])]
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
+        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [regularVideo, shortVideo])
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
-        await waitForTasks()
+        await waitForTasks(until: { !vm.isRefreshing })
 
-        #expect(vm.homeRegularVideos.allSatisfy { !$0.isShort })
-        #expect(vm.homeShortsVideos.allSatisfy { $0.isShort })
-        #expect(vm.homeRegularVideos.map(\.id).contains("reg0_AAAA"))
-        #expect(vm.homeShortsVideos.map(\.id).contains("srt0_BBBB"))
+        #expect(vm.homeRegularVideos.map(\.id) == ["reg0_AAAA"])
+        #expect(vm.homeShortsVideos.map(\.id) == ["srt0_BBBB"])
     }
 
     @Test("loadMoreShortsIfNeeded auto-fetches next page when shorts < 6")
@@ -462,12 +493,9 @@ struct HomeViewModelTests {
             Video(id: "srt\($0)_BBBBB", title: "Short \($0)", channelTitle: "Ch", isShort: true)
         }
         mock.shortsMoreResult = VideoGroup(title: "Shorts", videos: moreShorts, nextPageToken: nil)
-        mock.homeRowsResult = []
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks()
 
         // fetchShortsMore must have been called
@@ -484,12 +512,9 @@ struct HomeViewModelTests {
             Video(id: "srt\($0)_DDDDD", title: "Short \($0)", channelTitle: "Ch", isShort: true)
         }
         mock.shortsResult = VideoGroup(title: "Shorts", videos: initialShorts, nextPageToken: nil)
-        mock.homeRowsResult = []
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks()
 
         // fetchShortsMore must NOT have been called
@@ -511,12 +536,9 @@ struct HomeViewModelTests {
         ]
         mock.shortsResult = VideoGroup(title: "Shorts", videos: initialShorts, nextPageToken: "tok_dup")
         mock.shortsMoreResult = VideoGroup(title: "Shorts", videos: moreShorts, nextPageToken: nil)
-        mock.homeRowsResult = []
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks(until: { vm.shortsVideos.count >= 5 })
 
         // 3 initial + 2 new (duplicate filtered out) = 5
@@ -534,8 +556,6 @@ struct HomeViewModelTests {
             Video(id: "srt\($0)_AAAAA", title: "Short \($0)", channelTitle: "Ch", isShort: true)
         }
         mock.shortsResult = VideoGroup(title: "Shorts", videos: initialShorts, nextPageToken: "tok_0")
-        mock.homeRowsResult = []
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
 
         // Each call returns 5 fresh shorts plus a continuation token, so the
         // background preload loop must run several iterations to cross the
@@ -551,9 +571,8 @@ struct HomeViewModelTests {
             return VideoGroup(title: "Shorts", videos: page, nextPageToken: "tok_\(callCount)")
         }
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks()
         await waitForShortPreloadCompletion(vm)
 
@@ -572,15 +591,10 @@ struct HomeViewModelTests {
         let initialShorts = (0..<2).map {
             Video(id: "srt\($0)_HHHHH", title: "Short \($0)", channelTitle: "Ch", isShort: true)
         }
-        // No continuation token from the initial fetch, and no subs section
-        // continuation either — both sources are exhausted from the start.
         mock.shortsResult = VideoGroup(title: "Shorts", videos: initialShorts, nextPageToken: nil)
-        mock.homeRowsResult = []
-        mock.subscriptionsResult = VideoGroup(title: "Subs", videos: [])
 
-        let vm = HomeViewModel(api: mock)
+        let vm = await makeSignedInHome(mock)
         defer { vm.cancel() }
-        vm.load()
         await waitForTasks()
         await waitForShortPreloadCompletion(vm)
 
@@ -702,6 +716,37 @@ struct BrowseViewModelTests {
 
         // Local path never gates on auth — empty means "no follows yet", not "sign in"
         #expect(!vm.isAuthRequired)
+    }
+
+    @Test("Recommended pages with the feed token, then gets the remainder of each shelf")
+    func recommendedPagesFeedThenShelves() async {
+        let mock = MockInnerTubeAPI()
+        mock.homeHandler = { token in
+            switch token {
+            case nil:
+                VideoGroup(videos: [makeVideo("rec_first")], nextPageToken: "feed-1", shelfTokens: ["shelf-a"])
+            case "feed-1":
+                VideoGroup(videos: [makeVideo("rec_second")])
+            default:
+                VideoGroup(videos: [makeVideo("rec_\(token ?? "")")])
+            }
+        }
+        let section = BrowseSection(type: .recommended)
+        let vm = BrowseViewModel(api: mock, initialSection: section)
+        vm.loadContent(for: section, refresh: true, source: "test")
+        await waitForTasks(until: { !vm.isLoading && !vm.videoGroups.isEmpty })
+
+        for expectedCount in 2...3 {
+            guard let last = vm.videoGroups.last?.videos.last else { break }
+            vm.loadMoreIfNeeded(lastVideo: last)
+            await waitForTasks(until: {
+                vm.videoGroups.flatMap(\.videos).count == expectedCount && !vm.isLoadingNextPage
+            })
+        }
+
+        #expect(vm.videoGroups.flatMap(\.videos).map(\.id) == ["rec_first", "rec_second", "rec_shelf-a"])
+        #expect(mock.calls.filter { $0.method == "fetchHome" }.map(\.args) == [["nil"], ["feed-1"], ["shelf-a"]])
+        #expect(!vm.hasMorePages)
     }
 
     @Test("loadContent for .shorts calls fetchShorts")
@@ -930,6 +975,24 @@ struct SearchViewModelTests {
         let ids = vm.results.map(\.id)
         #expect(ids.contains("p1_0000001"))
         #expect(ids.contains("p2_0000002"))
+    }
+
+    @Test("loadMore() drops a video that an earlier page already listed")
+    func loadMoreDropsDuplicates() async {
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(
+            title: "R", videos: [makeVideo("p1_0000001")], nextPageToken: "token123")
+
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "test"
+        vm.search()
+        await waitForTasks()
+
+        mock.searchResult = VideoGroup(title: "R", videos: [makeVideo("p1_0000001"), makeVideo("p2_0000002")])
+        vm.loadMore()
+        await waitForTasks()
+
+        #expect(vm.results.map(\.id) == ["p1_0000001", "p2_0000002"])
     }
 
     @Test("isLoading is false after search completes")

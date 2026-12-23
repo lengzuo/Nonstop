@@ -4,7 +4,7 @@ import NonstopIOSCore
 import WidgetKit
 import os
 
-private let widgetLog = Logger(subsystem: "com.pehban.nonstop", category: "HomeWidget")
+private let widgetLog = Logger(subsystem: appSubsystem, category: "HomeWidget")
 
 // MARK: - HomeWidgetPublisher (task #353)
 //

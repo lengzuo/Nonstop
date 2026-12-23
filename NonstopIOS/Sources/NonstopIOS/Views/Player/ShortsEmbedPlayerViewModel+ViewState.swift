@@ -3,7 +3,7 @@ import Foundation
 import os
 import NonstopIOSCore
 
-private let shortsLog = Logger(subsystem: "com.pehban.nonstop", category: "ShortsPlayer")
+private let shortsLog = Logger(subsystem: appSubsystem, category: "ShortsPlayer")
 
 // MARK: - View State
 //

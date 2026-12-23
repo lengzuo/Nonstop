@@ -24,31 +24,6 @@ extension PlayerView {
         .ignoresSafeArea()
     }
 
-    func descriptionAttributedString(_ string: String) -> AttributedString {
-        var attributed = AttributedString(string)
-        guard let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) else {
-            return attributed
-        }
-        let nsString = string as NSString
-        let matches = detector.matches(in: string, range: NSRange(location: 0, length: nsString.length))
-        for match in matches {
-            guard let range = Range(match.range, in: string),
-                let url = match.url,
-                let attrRange = Range(range, in: attributed)
-            else { continue }
-            attributed[attrRange].link = url
-        }
-        // Timestamp linkification: add nonstop://seek/<seconds> links for MM:SS / HH:MM:SS spans.
-        // Only applied where NSDataDetector has not already set a link (URLs take precedence).
-        for (range, seconds) in findTimestamps(in: string) {
-            guard let attrRange = Range(range, in: attributed) else { continue }
-            if attributed[attrRange].link == nil {
-                attributed[attrRange].link = URL(string: "nonstop://seek/\(Int(seconds))")
-            }
-        }
-        return attributed
-    }
-
     var descriptionPanel: some View {
         let currentVideo = vm.playerInfo?.video ?? video
         let description = currentVideo.description ?? ""
@@ -80,7 +55,7 @@ extension PlayerView {
                             .foregroundStyle(.secondary)
                     }
                     if !description.isEmpty {
-                        Text(descriptionAttributedString(description))
+                        LinkedText(description, detectsURLs: true)
                             .font(.body)
                     } else {
                         Text("No description available.", bundle: .module)

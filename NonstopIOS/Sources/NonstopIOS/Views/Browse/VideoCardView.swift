@@ -2,8 +2,8 @@ import NonstopIOSCore
 import SwiftUI
 import os
 
-private let focusLog = Logger(subsystem: "com.nonstop", category: "focus")
-private let feedLog = Logger(subsystem: "com.nonstop", category: "feed")
+private let focusLog = Logger(subsystem: appSubsystem, category: "focus")
+private let feedLog = Logger(subsystem: appSubsystem, category: "feed")
 
 // MARK: - Notification names
 
@@ -100,29 +100,17 @@ public struct VideoCardView: View {
             localProgress = await VideoStateStore.shared.state(for: video.id)?.watchedFraction
         }
         .task(id: video.id) {
-            await VideoPreloadCache.shared.prefetch(
+            await VideoPreloadCache.shared.prefetchWhileVisible(
                 videoId: video.id,
                 sponsorCategories: store.settings.activeSponsorCategories,
-                authToken: authService.accessToken,
-                priority: .visible
+                authToken: authService.accessToken
             )
-            // Pre-warm BotGuardWebViewRunner when cards scroll into view so the
-            // WKWebView youtube.com context is ready before the user taps. Only
-            // runs once — isReady short-circuits all subsequent calls (~0ms).
-            // fix16: Await BotGuard BEFORE preWarm so its SOCS cookie is in the shared
-            // .default() WKWebView data store before extractHLSURL creates its WKWebView.
-            // Without this, uN7uKLsGRWw (rqh=1) hits a GDPR redirect on a cold data store
-            // and times out at 40 s. With the SOCS cookie already set, extraction is ~2 s.
-            // BotGuard.prepare() is idempotent (no-op if already ready, or coalescences with
-            // an ongoing task), so all card tasks joining the same prepare() call pay ≤8 s
-            // total — not per-card.
-            #if canImport(WebKit)
+        }
+        #if os(macOS)
+        .task(id: video.id) {
+            // BotGuard sets the SOCS cookie that the extractor needs, so it must finish first.
+            // swiftlint:disable:next prefetch_in_list_view - macOS only, and activePreWarmLoops sets the limit below
             await BotGuardWebViewRunner.shared.prepare()
-            // iOS uses TOS player (WKWebView embed) by default — HLS URLs are never
-            // consumed there, so pre-warming the HLS extractor is pure waste and the
-            // primary source of the SlowLoad NON_FATAL (4497ms per card on scroll).
-            // Mac/tvOS still use AVPlayer and need the pre-warm.
-            #if !os(iOS)
             if !video.isShort
                 && YouTubeWebViewHLSExtractor.activePreWarmLoops < YouTubeWebViewHLSExtractor.maxPreWarmLoops
             {
@@ -147,11 +135,7 @@ public struct VideoCardView: View {
                         }
                         YouTubeWebViewHLSExtractor.isPreWarming = false
                     }
-                    CFNotificationCenterPostNotification(
-                        CFNotificationCenterGetDarwinNotifyCenter(),
-                        CFNotificationName("com.pehban.nonstop.player.prewarm.done.\(videoId)" as CFString),
-                        nil, nil, true
-                    )
+                    DarwinSignal.post("player.prewarm.done.\(videoId)")
                     do {
                         try await Task.sleep(nanoseconds: 30_000_000_000)
                     } catch {
@@ -161,9 +145,8 @@ public struct VideoCardView: View {
                     if stillCached { break outer }
                 }
             }
-            #endif
-            #endif
         }
+        #endif
         .contextMenu {
             #if !os(tvOS)
             if let shareURL = video.shareURL {
@@ -604,19 +587,6 @@ public struct VideoCardView: View {
             .task(id: video.id) {
                 // Reset so a reused card slot always tries the primary URL for the new video.
                 thumbnailFallbackIndex = -1
-                #if canImport(WebKit)
-                await BotGuardWebViewRunner.shared.prepare()
-                #if !os(iOS)
-                if !video.isShort {
-                    let videoId = video.id
-                    while !Task.isCancelled {
-                        await YouTubeWebViewHLSExtractor.preWarm(videoId: videoId)
-                        if await VideoPreloadCache.shared.cachedWKHLSURL(for: videoId) != nil { break }
-                        try? await Task.sleep(nanoseconds: 4_000_000_000)
-                    }
-                }
-                #endif
-                #endif
             }
         }
     }
@@ -656,20 +626,14 @@ public struct VideoCardView: View {
         if video.isUpcoming {
             guard let date = video.publishedAt else { return nil }
             let cal = Calendar.current
-            let timeFmt = DateFormatter()
-            timeFmt.locale = .autoupdatingCurrent
-            timeFmt.timeStyle = .short
+            let time = date.formatted(date: .omitted, time: .shortened)
             if cal.isDateInToday(date) {
-                return "Scheduled: Today, \(timeFmt.string(from: date))"
+                return "Scheduled: Today, \(time)"
             }
             if cal.isDateInTomorrow(date) {
-                return "Scheduled: Tomorrow, \(timeFmt.string(from: date))"
+                return "Scheduled: Tomorrow, \(time)"
             }
-            let dateFmt = DateFormatter()
-            dateFmt.locale = .autoupdatingCurrent
-            dateFmt.dateStyle = .medium
-            dateFmt.timeStyle = .short
-            return "Scheduled: \(dateFmt.string(from: date))"
+            return "Scheduled: \(date.formatted(date: .abbreviated, time: .shortened))"
         }
         guard let date = video.publishedAt else { return nil }
         let now = Date()
@@ -682,11 +646,7 @@ public struct VideoCardView: View {
         // For older videos, prefer the raw API text (e.g. "2 years ago", "3 months ago").
         // Formatting an approximate publishedAt as "May 12" looks precise but can be weeks off.
         if let raw = video.publishedTimeText, !raw.isEmpty {
-            let cleaned = raw.replacingOccurrences(
-                of: #"^(Streamed|Premiered|Started)\s+"#,
-                with: "",
-                options: .regularExpression
-            ).trimmingCharacters(in: .whitespaces)
+            let cleaned = SharedParsers.streamPrefix.removingMatches(in: raw).trimmingCharacters(in: .whitespaces)
             if !cleaned.isEmpty { return cleaned }
         }
         // Fallback: format the computed Date (exact for RSS feed videos, approximate for others).

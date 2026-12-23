@@ -8,7 +8,7 @@ import UIKit
 import AVFoundation
 #endif
 
-private let tosViewLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayer")
+private let tosViewLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 
 // MARK: - TOSPlayerView
 //
@@ -53,7 +53,7 @@ public struct TOSPlayerView: View {
     @Environment(BrowseViewModel.self) private var browseVM
     /// On macOS, the view owns the view model directly (no store — the player
     /// is a full-window overlay that is released when dismissed).
-    @State private var vm: TOSPlayerViewModel
+    @LazyState private var vm: TOSPlayerViewModel
     #else
     /// On iOS, the view model is owned by TOSPlayerStateStore so it survives
     /// dismissal to mini-player. The view reads it from the environment.
@@ -166,8 +166,8 @@ public struct TOSPlayerView: View {
         // `api` is threaded through so TOSPlayerViewModel can drive a WatchtimeTracker
         // (history/position-checkpoint parity with the standard PlayerView — see
         // TOSPlayerViewModel.saveProgress()).
-        _vm = State(
-            initialValue: TOSPlayerViewModel(
+        _vm = LazyState(
+            wrappedValue: TOSPlayerViewModel(
                 videoId: video.id, title: video.title, channelId: video.channelId, channelTitle: video.channelTitle,
                 thumbnailURL: video.thumbnailURL, startTime: 0, api: api))
         #endif
@@ -864,9 +864,11 @@ extension TOSPlayerView {
 #if os(macOS)
 private struct YouTubeWebPlayerView: NSViewRepresentable {
     let webView: WKWebView
+    let onWindowReady: () -> Void
 
     func makeNSView(context: Context) -> WKWebView {
         webView.autoresizingMask = [.width, .height]
+        Task { onWindowReady() }
         return webView
     }
 

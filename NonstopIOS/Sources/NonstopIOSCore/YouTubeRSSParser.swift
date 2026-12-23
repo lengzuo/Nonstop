@@ -56,15 +56,6 @@ private final class RSSParserDelegate: NSObject, XMLParserDelegate, @unchecked S
     private var currentThumbnailURL: URL?
     private var currentAuthor: String?
 
-    // ISO 8601 formatter — YouTube uses "2024-01-15T18:00:00+00:00" format.
-    // Instantiated per-parser-run (not a static) to avoid shared mutable state
-    // across concurrent parses under Swift 6 strict concurrency.
-    private let isoFormatter: ISO8601DateFormatter = {
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime]
-        return f
-    }()
-
     init(channelId: String) {
         self.channelId = channelId
     }
@@ -128,7 +119,7 @@ private final class RSSParserDelegate: NSObject, XMLParserDelegate, @unchecked S
             if inEntry { currentTitle = trimmed }
 
         case "published":
-            if inEntry { currentPublished = isoFormatter.date(from: trimmed) }
+            if inEntry { currentPublished = try? Date(trimmed, strategy: .iso8601) }
 
         case "name":
             if inAuthor {

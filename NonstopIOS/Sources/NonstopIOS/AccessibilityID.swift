@@ -1,6 +1,14 @@
 import Foundation
 
 enum AccessibilityID {
+    enum Feed {
+        static let loadingMore = "feed.loadingMore"
+        static let noMoreVideos = "feed.noMoreVideos"
+        static let loadMoreFailed = "feed.loadMoreFailed"
+        static let retryLoadMore = "feed.retryLoadMore"
+        static let subscribeHint = "feed.subscribeHint"
+    }
+
     enum WatchPage {
         static let list = "watchPage.list"
         static let noRelatedLabel = "watchPage.noRelatedLabel"

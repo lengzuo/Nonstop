@@ -5,7 +5,7 @@ import WebKit
 /// SwiftUI host for the Task 1 iframe-src-swap spike. Presented as a full-screen
 /// cover from `RootView` when launched with `--uitesting-shorts-srcswap-spike`.
 struct ShortsEmbedSrcSwapSpikeView: View {
-    @State private var vm = ShortsEmbedSrcSwapSpikeViewModel()
+    @LazyState private var vm = ShortsEmbedSrcSwapSpikeViewModel()
 
     var body: some View {
         ZStack(alignment: .bottom) {

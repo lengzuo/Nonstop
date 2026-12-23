@@ -76,6 +76,17 @@ public final class BotGuardWebViewRunner: NSObject {
         mintCallbackReady && (mintExpiry.map { Date() < $0 } ?? false)
     }
 
+    private static let warmUpDelays: [Duration] = [.seconds(1), .seconds(30), .seconds(120)]
+
+    /// Prepares BotGuard once for the app, so that the first video does not wait for it.
+    /// The delays keep the web view out of the launch and space out the retries.
+    func warmUp() async {
+        for delay in Self.warmUpDelays {
+            guard (try? await Task.sleep(for: delay)) != nil, !isReady else { return }
+            await prepare()
+        }
+    }
+
     /// Runs the full BotGuard WAA pipeline in WKWebView.
     ///
     /// Multiple concurrent callers `await` the same in-progress task — only one WKWebView
@@ -242,8 +253,7 @@ public final class BotGuardWebViewRunner: NSObject {
         wv.navigationDelegate = self
         // Use a desktop Safari UA so jnn-pa.googleapis.com treats this as a browser.
         wv.customUserAgent =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
-            + "Version/17.5 Safari/605.1.15"
+            BrowserUserAgent.safariOnMac
         self.webView = wv
 
         // Load youtube.com/robots.txt — tiny page (<500ms), establishes youtube.com origin

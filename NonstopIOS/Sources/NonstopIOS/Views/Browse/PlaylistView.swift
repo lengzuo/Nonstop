@@ -15,7 +15,7 @@ public struct PlaylistView: View {
     @Environment(\.innerTubeAPI) private var api
     @Environment(\.dismiss) private var dismiss
     @Environment(\.isLandscapeLayout) private var isLandscapeLayout
-    @State private var vm: PlaylistViewModel
+    @LazyState private var vm: PlaylistViewModel
     @State private var selectedVideo: Video?
     @State private var channelDestination: ChannelDestination?
     #if os(iOS)
@@ -25,7 +25,7 @@ public struct PlaylistView: View {
     public init(playlistId: String, playlistTitle: String, api: InnerTubeAPI) {
         self.playlistId = playlistId
         self.playlistTitle = playlistTitle
-        _vm = State(initialValue: PlaylistViewModel(api: api))
+        _vm = LazyState(wrappedValue: PlaylistViewModel(api: api))
     }
 
     public var body: some View {
@@ -235,7 +235,7 @@ public struct PlaylistView: View {
     }
 
     private var displayVideos: [Video] {
-        vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
+        FeedFilter.shortsSetting(store.settings).apply(to: vm.videos)
     }
 
     private var emptyState: some View {

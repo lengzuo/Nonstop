@@ -47,7 +47,7 @@ public final class PlaylistViewModel {
     private var fetchTask: Task<Void, Never>?
     private let api: any InnerTubeAPIProtocol
     private let queueLoader: any QueuedPlaylistLoader
-    private var hideObserverTasks: [Task<Void, Never>] = []
+    private let observers = NotificationObservers()
 
     public init(
         api: any InnerTubeAPIProtocol = InnerTubeAPI(),
@@ -55,7 +55,7 @@ public final class PlaylistViewModel {
     ) {
         self.api = api
         self.queueLoader = queueLoader
-        observeFeedHideNotifications()
+        observeNotifications()
     }
 
     public func load(playlistId: String, refresh: Bool = false) {
@@ -123,30 +123,12 @@ public final class PlaylistViewModel {
 
     // MARK: - Feed hide handling
 
-    private func observeFeedHideNotifications() {
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.videos.removeAll { $0.id == videoId }
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                // #157: a video removed from Watch Later leaves the open Watch Later playlist.
-                for await note in NotificationCenter.default.notifications(named: .watchLaterDidChange) {
-                    guard let self, self.playlistId == "WL", note.userInfo?["added"] as? Bool == false,
-                        let videoId = note.userInfo?["videoId"] as? String
-                    else { continue }
-                    self.videos.removeAll { $0.id == videoId }
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
-                    self.videos.removeAll { $0.channelId == channelId }
-                }
-            })
+    private func observeNotifications() {
+        observers.onHideVideo { [weak self] id in self?.videos.removeAll { $0.id == id } }
+        observers.onHideChannel { [weak self] id in self?.videos.removeAll { $0.channelId == id } }
+        observers.onWatchLaterChange { [weak self] id, added in
+            guard let self, self.playlistId == "WL", !added else { return }
+            self.videos.removeAll { $0.id == id }
+        }
     }
 }

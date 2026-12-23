@@ -5,7 +5,7 @@ import Observation
 import NonstopIOSCore
 import OSLog
 
-private let storeLog = Logger(subsystem: "com.pehban.nonstop", category: "PlayerStateStore")
+private let storeLog = Logger(subsystem: appSubsystem, category: "PlayerStateStore")
 
 // MARK: - PersistentPlayerHostView
 

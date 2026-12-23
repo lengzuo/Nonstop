@@ -88,7 +88,7 @@ public struct CrashlyticsLogger: Sendable {
         let crashlytics = Crashlytics.crashlytics()
         crashlytics.setCustomValue(id, forKey: "intended_video_id")
         crashlytics.setCustomValue(title.prefix(120).description, forKey: "intended_video_title")
-        crashlytics.setCustomValue(ISO8601DateFormatter().string(from: Date()), forKey: "intended_video_tap_time")
+        crashlytics.setCustomValue(Date.now.formatted(.iso8601), forKey: "intended_video_tap_time")
     }
 
     /// Records a user-triggered diagnostic non-fatal event in Crashlytics.

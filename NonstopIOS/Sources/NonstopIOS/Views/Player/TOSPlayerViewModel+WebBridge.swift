@@ -5,7 +5,7 @@ import WebKit
 import os
 import NonstopIOSCore
 
-private let tosLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayer")
+private let tosLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 
 // MARK: - JS Message Handling
 //
@@ -15,6 +15,12 @@ private let tosLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlaye
 // poll-and-relay channel is the *only* way playback state reaches Swift — the
 // embed is loaded as a plain page (not via the IFrame JS API), so there is no
 // native postMessage contract to lean on beyond what stateDetectionJS defines.
+
+#if os(macOS)
+private typealias PlatformSnapshotImage = NSImage
+#else
+private typealias PlatformSnapshotImage = UIImage
+#endif
 
 extension TOSPlayerViewModel {
 
@@ -39,11 +45,7 @@ extension TOSPlayerViewModel {
 
         case "ping":
             tosLog.notice("[ytCallback] JS<->Swift bridge ping received")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.bridge" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.bridge")
 
         case "ready":
             // UI testing (#158): simulate YouTube's "Sign in to confirm you're not a bot"
@@ -72,11 +74,7 @@ extension TOSPlayerViewModel {
             let readyDuration = (json["duration"] as? Double) ?? 0
             if readyDuration > 0 { setDurationIfNewlyKnown(readyDuration) }
             tosLog.notice("[ytCallback] ready — duration=\(self.duration, format: .fixed(precision: 1))s")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.ready" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.ready")
             // play() is intentionally NOT called here. "ready" fires only after
             // video.duration > 0, meaning YouTube's MSE stream is initialised.
             // The JS pollVideo() already called video.play() at that point (see
@@ -111,11 +109,7 @@ extension TOSPlayerViewModel {
             updateNowPlayingPlayback()
             #endif
             if playerState == .playing {
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.playing" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.playing")
             } else if playerState == .ended {
                 // #109: TOSPlayerViewModel never had any end-of-video handling at
                 // all — never ported from PlaybackViewModel+Navigation.handlePlaybackEnd()
@@ -145,20 +139,12 @@ extension TOSPlayerViewModel {
 
         case "pageHidden":
             tosLog.notice("[ytCallback] 📴 page hidden (app backgrounded)")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.pagehidden" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.pagehidden")
 
         case "pageVisible":
             let wasHidden = (json["wasHidden"] as? Bool) ?? false
             tosLog.notice("[ytCallback] 📲 page visible (wasHidden=\(wasHidden, privacy: .public))")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.pagevisible" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.pagevisible")
 
         case "bgRemute":
             let bgrT = (json["t"] as? Double) ?? 0
@@ -200,31 +186,19 @@ extension TOSPlayerViewModel {
             if !hasReceivedFirstTick {
                 hasReceivedFirstTick = true
                 tosLog.notice("[ytCallback] first tick — state=\(s) t=\(t, format: .fixed(precision: 2))s")
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.tickstarted" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.tickstarted")
             }
             let wasActivelyPlaying = playerState == .playing || playerState == .buffering
             let isNowActivelyPlaying = newState == .playing || newState == .buffering
             if isNowActivelyPlaying && !wasActivelyPlaying {
                 tosLog.notice("[ytCallback] tick detected active playback (state=\(s)) — firing playing notification")
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.playing" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.playing")
             }
             if newState != playerState {
                 tosLog.notice(
                     "[ytCallback] tick state: \(self.playerState.rawValue) → \(s) at t=\(t, format: .fixed(precision: 1))s"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.state.\(s)" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.state.\(s)")
             }
             // "timeadvanced" — fires ONCE, on the first tick where currentTime has
             // moved past 0.1 while the player is in state=playing. The existing
@@ -243,11 +217,7 @@ extension TOSPlayerViewModel {
                 tosLog.notice(
                     "[ytCallback] 🎬 time advanced — t=\(t, format: .fixed(precision: 2))s, state=\(s) — firing timeadvanced notification"
                 )
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.timeadvanced" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.timeadvanced")
             }
             playerState = newState
             checkSponsorSkip(at: t)
@@ -286,11 +256,7 @@ extension TOSPlayerViewModel {
             tosLog.notice(
                 "[ytCallback] ❌ player error \(code) (\(errName)) text='\(errText)' isFatal=\(self.playerError?.isFatal ?? false)"
             )
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.error.\(code)" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.error.\(code)")
 
         default:
             break
@@ -306,11 +272,17 @@ extension TOSPlayerViewModel {
         let wasKnown = duration > 0
         duration = value
         guard !wasKnown else { return }
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.pehban.nonstop.tosplayer.durationknown" as CFString),
-            nil, nil, true
-        )
+        DarwinSignal.post("tosplayer.durationknown")
+    }
+
+    private static func pngData(from image: PlatformSnapshotImage) -> Data? {
+        #if os(macOS)
+        image.tiffRepresentation
+            .flatMap(NSBitmapImageRep.init(data:))?
+            .representation(using: .png, properties: [:])
+        #else
+        image.pngData()
+        #endif
     }
 
     /// Captures the WKWebView's currently-rendered content and writes it to a PNG
@@ -338,31 +310,19 @@ extension TOSPlayerViewModel {
         webView.takeSnapshot(with: nil) { [weak self] image, error in
             guard let self else {
                 completion?(false)
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.snapshot.taken" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.snapshot.taken")
                 return
             }
             if let error = error {
                 tosLog.error("[snapshot] takeSnapshot failed: \(error.localizedDescription, privacy: .public)")
                 completion?(false)
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.snapshot.taken" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.snapshot.taken")
                 return
             }
-            guard let image = image, let data = image.pngData() else {
+            guard let image = image, let data = Self.pngData(from: image) else {
                 tosLog.error("[snapshot] no image/PNG data returned")
                 completion?(false)
-                CFNotificationCenterPostNotification(
-                    CFNotificationCenterGetDarwinNotifyCenter(),
-                    CFNotificationName("com.pehban.nonstop.tosplayer.snapshot.taken" as CFString),
-                    nil, nil, true
-                )
+                DarwinSignal.post("tosplayer.snapshot.taken")
                 return
             }
             do {
@@ -373,11 +333,7 @@ extension TOSPlayerViewModel {
                 tosLog.error("[snapshot] write failed: \(error.localizedDescription, privacy: .public)")
                 completion?(false)
             }
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.snapshot.taken" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.snapshot.taken")
         }
     }
 }

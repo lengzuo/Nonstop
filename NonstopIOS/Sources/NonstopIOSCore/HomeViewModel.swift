@@ -6,31 +6,36 @@ private let homeLog = ViewModelLogger(category: "Home")
 
 // MARK: - HomeViewModel
 //
-// Fetches Subscriptions and Recommended shelves in parallel
-// to populate the Home tab's multi-section feed.
+// The Home tab shows one feed: the videos of the subscribed channels.
+// An account with no subscription videos gets the recommended feed in its place,
+// and an empty recommended feed gets a "popular" search.
 
 @MainActor
 @Observable
 public final class HomeViewModel {
 
-    // MARK: - Section state
-
-    public struct SectionState: Identifiable {
-        public let section: BrowseSection
-        public var videos: [Video] = []
-        public var isLoading: Bool = true
-        public var isLoadingMore: Bool = false
-        public var hasFailed: Bool = false
-        public var nextPageToken: String? = nil
-        public var id: String { section.id }
+    public enum FeedSource: Sendable {
+        case subscriptions
+        case recommended
+        case popular
     }
 
     // MARK: - State
 
-    public private(set) var sections: [SectionState]
-    /// Shorts fetched explicitly via FEshorts (TV home feed never includes them).
-    public private(set) var shortsVideos: [Video] = []
-    /// Continuation token from the last FEshorts fetch; used by loadMoreShortsIfNeeded.
+    public private(set) var videos: [Video] = [] {
+        didSet {
+            homeRegularVideos = videos.filter { !$0.isShort }
+            updateHomeShorts()
+        }
+    }
+    /// `nil` until the first page arrives, and when no source gave a video.
+    public private(set) var source: FeedSource?
+    public private(set) var isLoading: Bool = true
+    public private(set) var didFailLoadingMore: Bool = false
+    /// Shorts fetched explicitly via a search (the TV feeds give few of them).
+    public private(set) var shortsVideos: [Video] = [] {
+        didSet { updateHomeShorts() }
+    }
     private var shortsNextPageToken: String? = nil
     private var isLoadingMoreShorts: Bool = false
     /// Background cascade started after `load()` finishes; keeps paging Shorts
@@ -39,166 +44,64 @@ public final class HomeViewModel {
     public private(set) var isRefreshing: Bool = false
     /// Timestamp of the last successful load. Used for staleness checks.
     public private(set) var loadedAt: Date? = nil
-    /// Frozen snapshot of the interleaved home feed. Updated once both sections
-    /// finish loading (avoiding mid-load rearrangement). Appended to during
-    /// pagination without ever reordering existing items.
-    public private(set) var mergedVideos: [Video] = []
 
-    // MARK: - Shelf definitions (in display order)
+    private var pager = FeedPager()
 
-    public static let shelfSections: [BrowseSection] = [
-        BrowseSection(id: BrowseSection.SectionType.home.rawValue, title: "Recommended", type: .home),
-        BrowseSection(
-            id: BrowseSection.SectionType.subscriptions.rawValue, title: "Subscriptions", type: .subscriptions),
-    ]
+    /// Non-Short videos for the main grid (Shorts are shown separately).
+    public private(set) var homeRegularVideos: [Video] = []
 
-    /// Number of recommended videos inserted between each subscription video
-    /// in the interleaved home feed.
-    private static let interleaveRatio = 4
+    /// Short videos for the dedicated Shorts row: the search results, then the Shorts of the feed.
+    public private(set) var homeShortsVideos: [Video] = []
 
-    /// `true` while either the recommended or subscriptions section is still on
-    /// its initial load (no videos yet).  Used by the view to show a spinner.
-    public var isLoadingAny: Bool {
-        sections.contains { $0.isLoading }
-    }
-
-    /// Rebuilds `mergedVideos` from both sections' current video lists.
-    /// Called once after a full load completes so mid-load arrivals never
-    /// rearrange already-rendered cards.  Not called during pagination —
-    /// `loadMore` appends to `mergedVideos` directly to keep positions stable.
-    private func rebuildMergedVideos() {
-        let recState = sections.first { $0.section.type == .home }
-        let subState = sections.first { $0.section.type == .subscriptions }
-        let recs = recState?.videos ?? []
-        let subs = subState?.videos ?? []
-
-        guard !subs.isEmpty else {
-            var seen = Set<String>()
-            let deduped = recs.filter { seen.insert($0.id).inserted }
-            if deduped.count != recs.count {
-                homeLog.notice(
-                    "rebuildMergedVideos: recs-only dedup removed \(recs.count - deduped.count) duplicate(s) (raw=\(recs.count))"
-                )
-            }
-            mergedVideos = deduped
-            return
-        }
-        guard !recs.isEmpty else {
-            var seen = Set<String>()
-            let deduped = subs.filter { seen.insert($0.id).inserted }
-            if deduped.count != subs.count {
-                homeLog.notice(
-                    "rebuildMergedVideos: subs-only dedup removed \(subs.count - deduped.count) duplicate(s) (raw=\(subs.count))"
-                )
-            }
-            mergedVideos = deduped
-            return
-        }
-
-        let recIds = Set(recs.map(\.id))
-        let uniqueSubs = subs.filter { !recIds.contains($0.id) }
-
-        var result: [Video] = []
-        result.reserveCapacity(recs.count + uniqueSubs.count)
-
-        var subIndex = 0
-        for (i, rec) in recs.enumerated() {
-            result.append(rec)
-            let slot = i + 1
-            if slot % Self.interleaveRatio == 0, subIndex < uniqueSubs.count {
-                result.append(uniqueSubs[subIndex])
-                subIndex += 1
-            }
-        }
-        if subIndex < uniqueSubs.count {
-            result.append(contentsOf: uniqueSubs[subIndex...])
-        }
-        // Final safety-net dedup: prevents any remaining duplicate IDs from
-        // reaching ForEach, which would cause SwiftUI to render blank cells.
+    private func updateHomeShorts() {
         var seen = Set<String>()
-        let deduped = result.filter { seen.insert($0.id).inserted }
-        if deduped.count != result.count {
-            homeLog.notice(
-                "rebuildMergedVideos: final dedup removed \(result.count - deduped.count) duplicate(s) (subs+recs raw=\(result.count))"
-            )
-        }
-        mergedVideos = deduped
+        homeShortsVideos = (shortsVideos + videos.filter(\.isShort)).filter { seen.insert($0.id).inserted }
     }
 
-    /// Non-Short videos from the interleaved home feed.
-    /// Used by `homeShelves` to populate the main grid (Shorts are shown separately).
-    public var homeRegularVideos: [Video] { mergedVideos.filter { !$0.isShort } }
-
-    /// Short videos for the dedicated Shorts row.
-    /// Sources (in priority order, deduplicated by video ID):
-    ///  1. `shortsVideos` — from the FEshorts browse (when the API works)
-    ///  2. Subscriptions section shorts — pulled directly from the full subs list so
-    ///     they are not lost to the home/subs interleave ratio in `mergedVideos`
-    ///  3. `mergedVideos` shorts — catches any shorts from the home-rec feed
-    public var homeShortsVideos: [Video] {
-        let subsShorts = sections.first { $0.section.type == .subscriptions }?.videos.filter { $0.isShort } ?? []
-        var seen = Set<String>()
-        return (shortsVideos + subsShorts + mergedVideos.filter { $0.isShort })
-            .filter { seen.insert($0.id).inserted }
-    }
+    /// The feed is a substitute, so the view tells the user how to get their own feed.
+    public var showsSubscribeHint: Bool { source == .recommended || source == .popular }
 
     // MARK: - Dependencies
 
     private let api: any InnerTubeAPIProtocol
+    private let localSubscriptions: @Sendable () async -> [Video]
     private var loadTask: Task<Void, Never>?
-    private var loadMoreMergedTask: Task<Void, Never>?
-    private var pageTasks: [String: Task<Bool, Never>] = [:]
+    private var loadMoreTask: Task<Void, Never>?
     private static let maxPagesPerScroll = 5
-    private var hideObserverTasks: [Task<Void, Never>] = []
+    private static let popularQuery = "popular"
+    private let observers = NotificationObservers()
     /// Tracks whether a non-nil auth token has been set. Used to distinguish a
     /// sign-in event (nil → non-nil) from a token refresh (non-nil → new non-nil)
     /// so that token refreshes during video playback do not trigger a feed reload.
     private var hasAuthToken: Bool = false
 
-    public init(api: any InnerTubeAPIProtocol = InnerTubeAPI()) {
+    public init(
+        api: any InnerTubeAPIProtocol = InnerTubeAPI(),
+        localSubscriptions: (@Sendable () async -> [Video])? = nil
+    ) {
         self.api = api
-        self.sections = Self.shelfSections.map { SectionState(section: $0) }
-        observeFeedHideNotifications()
+        self.localSubscriptions =
+            localSubscriptions ?? { await LocalSubscriptionFeedService.shared.fetchFeed(api: api) }
+        observeNotifications()
     }
 
     // MARK: - Feed hide handling
 
-    private func observeFeedHideNotifications() {
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.removeVideo(id: videoId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
-                    self.removeChannel(id: channelId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .activeChannelDidChange) {
-                    guard let self, self.hasAuthToken else { continue }
-                    self.load()
-                }
-            })
+    private func observeNotifications() {
+        observers.onHideVideo { [weak self] in self?.removeVideo(id: $0) }
+        observers.onHideChannel { [weak self] in self?.removeChannel(id: $0) }
+        observers.onActiveChannelChange { [weak self] in
+            guard let self, self.hasAuthToken else { return }
+            self.load()
+        }
     }
 
     public func removeVideo(id: String) {
-        for i in sections.indices {
-            sections[i].videos.removeAll { $0.id == id }
-        }
-        mergedVideos.removeAll { $0.id == id }
+        videos.removeAll { $0.id == id }
     }
 
     public func removeChannel(id: String) {
-        for i in sections.indices {
-            sections[i].videos.removeAll { $0.channelId == id }
-        }
-        mergedVideos.removeAll { $0.channelId == id }
+        videos.removeAll { $0.channelId == id }
     }
 
     /// Cancels all in-flight and background work (the main load task, the
@@ -209,7 +112,6 @@ public final class HomeViewModel {
         loadTask?.cancel()
         shortsPreloadTask?.cancel()
         cancelPaging()
-        hideObserverTasks.forEach { $0.cancel() }
     }
 
     // MARK: - Public API
@@ -220,62 +122,45 @@ public final class HomeViewModel {
         cancelPaging()
         loadedAt = nil
         isRefreshing = true
+        isLoading = true
+        didFailLoadingMore = false
+        videos = []
         shortsVideos = []
-        mergedVideos = []
-        for i in sections.indices {
-            sections[i].videos = []
-            sections[i].isLoading = true
-            sections[i].isLoadingMore = false
-            sections[i].hasFailed = false
-            sections[i].nextPageToken = nil
-        }
+        shortsNextPageToken = nil
+        source = nil
+        pager = FeedPager()
 
+        let isSignedIn = hasAuthToken
         loadTask = Task {
-            // Fetch shorts via FEshorts in parallel with the home/subs feed.
-            // The TV home feed (FEwhat_to_watch) never includes a Shorts shelf.
-            async let fetchedShortsResult: ([Video], String?) = HomeViewModel.fetchShortsVideos(api: self.api)
+            async let firstPage = HomeViewModel.fetchFirstPage(
+                api: api, isSignedIn: isSignedIn, localSubscriptions: localSubscriptions)
+            async let signedInShorts: ([Video], String?)? =
+                isSignedIn ? await HomeViewModel.fetchShortsVideos(api: api) : nil
 
-            await withTaskGroup(of: (String, [Video], String?).self) { group in
-                for state in sections {
-                    let sectionId = state.id
-                    let type = state.section.type
-                    let api = self.api
-                    group.addTask {
-                        let (videos, token) = await HomeViewModel.fetchVideos(type: type, api: api)
-                        return (sectionId, videos, token)
-                    }
-                }
-                for await (sectionId, videos, token) in group {
-                    guard !Task.isCancelled else { break }
-                    if let idx = sections.firstIndex(where: { $0.id == sectionId }) {
-                        sections[idx].videos = videos
-                        sections[idx].nextPageToken = token
-                        sections[idx].isLoading = false
-                        sections[idx].hasFailed = videos.isEmpty
-                        // Show the first-arrived section immediately as a flat list so
-                        // the user sees content right away.  We do NOT interleave here —
-                        // that avoids re-ordering cards when the second section arrives.
-                        if mergedVideos.isEmpty, !videos.isEmpty {
-                            mergedVideos = videos
-                        }
-                    }
-                }
+            let first = await firstPage
+            guard !Task.isCancelled else { return }
+            if let first {
+                source = first.source
+                var seen = Set<String>()
+                videos = first.page.videos.filter { seen.insert($0.id).inserted }
+                pager = FeedPager(firstPage: first.page)
             }
-            // Both sections are now loaded. Rebuild the full interleaved list once,
-            // replacing the partial first-arrived list. This is a single atomic swap
-            // rather than incremental insertions, so existing card positions don't jump.
-            rebuildMergedVideos()
-            shortsVideos = await fetchedShortsResult.0
-            shortsNextPageToken = await fetchedShortsResult.1
+            isLoading = false
+
+            var shorts = await signedInShorts
+            if shorts == nil, first != nil {
+                shorts = await HomeViewModel.fetchShortsVideos(api: api)
+            }
+            guard !Task.isCancelled else { return }
+            shortsVideos = shorts?.0 ?? []
+            shortsNextPageToken = shorts?.1
             // Fill the initial threshold (6 iOS / 8 tvOS) quickly.
             // Further pages are loaded lazily as the user scrolls to the last card.
             await loadMoreShortsIfNeeded()
             isRefreshing = false
             loadedAt = Date()
-            let merged = self.mergedVideos
-            let mergedShorts = merged.filter { $0.isShort }.count
             homeLog.notice(
-                "load complete: merged=\(merged.count) regular=\(merged.count - mergedShorts) mergedShorts=\(mergedShorts) shortsSection=\(shortsVideos.count)"
+                "load complete: source=\(String(describing: self.source)) videos=\(self.videos.count) regular=\(self.homeRegularVideos.count) shorts=\(self.homeShortsVideos.count) hasMore=\(self.hasMorePages)"
             )
             // Keep paging Shorts content in the background toward preloadMoreShorts's
             // higher threshold, without delaying the load completion above.
@@ -289,160 +174,110 @@ public final class HomeViewModel {
         let wasAuthenticated = hasAuthToken
         hasAuthToken = token != nil
         await api.setAuthToken(token)
-        if token != nil && !wasAuthenticated {
-            // Only reload on sign-in (nil → token). Token refreshes that happen
-            // during video playback keep the same sign-in state and must not
-            // wipe and reload the home feed.
+        // A token refresh during playback keeps the sign-in state and must not reload the feed.
+        let signInStateChanged = hasAuthToken != wasAuthenticated
+        let neverLoaded = loadedAt == nil && !isRefreshing
+        if signInStateChanged || neverLoaded {
             load()
         }
     }
 
-    /// Refreshes both shelves if the last successful load was more than
+    /// Refreshes the feed if the last successful load was more than
     /// `threshold` seconds ago (default 15 min). No-op while loading.
     public func refreshIfStale(threshold: TimeInterval = 15 * 60) {
         guard !isRefreshing else { return }
         let age = loadedAt.map { Date().timeIntervalSince($0) } ?? .infinity
         guard age > threshold else { return }
         let ageDesc = age.isFinite ? "\(Int(age))s" : "never loaded"
-        homeLog.notice("refreshIfStale: age=\(ageDesc) — reloading shelves")
+        homeLog.notice("refreshIfStale: age=\(ageDesc) — reloading")
         load()
     }
 
     // MARK: - Pagination
 
-    /// The view asks again only when its last card changes, so one call must add a card if it can.
-    public func loadMoreMerged() {
-        guard loadMoreMergedTask == nil else { return }
-        loadMoreMergedTask = Task {
-            let initialCount = homeRegularVideos.count
-            for _ in 0..<Self.maxPagesPerScroll {
-                let didLoad = await loadNextPageOfAllSections()
-                guard !Task.isCancelled else { return }
-                guard didLoad, homeRegularVideos.count == initialCount else { break }
-            }
-            loadMoreMergedTask = nil
+    public var isLoadingMore: Bool { loadMoreTask != nil }
+
+    public var hasMorePages: Bool { pager.nextToken != nil }
+
+    public func loadMore() {
+        guard loadMoreTask == nil, !isLoading, let source, pager.nextToken != nil else { return }
+        didFailLoadingMore = false
+        loadMoreTask = Task {
+            await loadPagesUntilGridGrows(from: source)
+            guard !Task.isCancelled else { return }
+            loadMoreTask = nil
         }
     }
 
-    private func loadNextPageOfAllSections() async -> Bool {
-        let tasks = sections.compactMap { nextPageTask(sectionId: $0.id) }
-        var didLoad = false
-        for task in tasks where await task.value { didLoad = true }
-        return didLoad
-    }
-
-    private func nextPageTask(sectionId: String) -> Task<Bool, Never>? {
-        if let running = pageTasks[sectionId] { return running }
-        guard let state = sections.first(where: { $0.id == sectionId }),
-            let token = state.nextPageToken, !state.isLoading
-        else { return nil }
-        let task = Task { await fetchNextPage(of: state.section, token: token) }
-        pageTasks[sectionId] = task
-        return task
-    }
-
-    /// A failed request must keep the token, so the next scroll tries the same page again.
-    private func fetchNextPage(of section: BrowseSection, token: String) async -> Bool {
-        setLoadingMore(true, sectionId: section.id)
-        let page = await HomeViewModel.fetchMoreVideos(type: section.type, token: token, api: api)
-        guard !Task.isCancelled else { return false }
-        pageTasks[section.id] = nil
-        setLoadingMore(false, sectionId: section.id)
-        guard let page else { return false }
-        append(page, sectionId: section.id)
-        return true
-    }
-
-    private func setLoadingMore(_ isLoadingMore: Bool, sectionId: String) {
-        guard let idx = sections.firstIndex(where: { $0.id == sectionId }) else { return }
-        sections[idx].isLoadingMore = isLoadingMore
+    /// The view asks again only when its last card changes, so one call must add a card if it can.
+    /// A failed request keeps the token, so "Try again" asks for the same page.
+    private func loadPagesUntilGridGrows(from source: FeedSource) async {
+        let initialCount = homeRegularVideos.count
+        for _ in 0..<Self.maxPagesPerScroll {
+            guard let token = pager.nextToken else { return }
+            let page = await HomeViewModel.fetchNextPage(of: source, token: token, api: api)
+            guard !Task.isCancelled else { return }
+            guard let page else {
+                didFailLoadingMore = true
+                return
+            }
+            pager.advance(sent: token, page: page)
+            append(page.videos)
+            if homeRegularVideos.count > initialCount { return }
+        }
     }
 
     /// Appends without sorting: a reorder would move cards under the user's scroll position.
-    private func append(_ page: (videos: [Video], nextPageToken: String?), sectionId: String) {
-        guard let idx = sections.firstIndex(where: { $0.id == sectionId }) else { return }
-        var sectionIds = Set(sections[idx].videos.map(\.id))
-        let newVideos = page.videos.filter { sectionIds.insert($0.id).inserted }
-        sections[idx].videos.append(contentsOf: newVideos)
-        sections[idx].nextPageToken = page.nextPageToken
-        let mergedIds = Set(mergedVideos.map(\.id))
-        mergedVideos.append(contentsOf: newVideos.filter { !mergedIds.contains($0.id) })
+    private func append(_ pageVideos: [Video]) {
+        var seen = Set(videos.map(\.id))
+        videos.append(contentsOf: pageVideos.filter { seen.insert($0.id).inserted })
     }
 
     private func cancelPaging() {
-        loadMoreMergedTask?.cancel()
-        loadMoreMergedTask = nil
-        pageTasks.values.forEach { $0.cancel() }
-        pageTasks = [:]
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
     }
 
     /// Called by the view when the user scrolls to the last card in the Shorts row.
     /// Loads the next page unconditionally — no minimum-count threshold — so the row
     /// grows on demand as the user scrolls past the already-loaded cards.
     public func loadNextShortsPage() {
-        let subsToken = sections.first { $0.section.type == .subscriptions }?.nextPageToken
-        homeLog.notice(
-            "loadNextShortsPage: called — count=\(shortsVideos.count) isLoading=\(isLoadingMoreShorts) searchToken=\(shortsNextPageToken != nil) subsToken=\(subsToken != nil)"
-        )
-        guard !isLoadingMoreShorts, shortsNextPageToken != nil || subsToken != nil else {
-            homeLog.notice("loadNextShortsPage: skipped — no tokens available")
-            return
-        }
+        guard !isLoadingMoreShorts, shortsNextPageToken != nil else { return }
         Task { @MainActor [weak self] in
             await self?.fetchAndAppendNextShortsPage()
         }
     }
 
     private func fetchAndAppendNextShortsPage() async {
-        let subsToken = sections.first { $0.section.type == .subscriptions }?.nextPageToken
-        guard !isLoadingMoreShorts, shortsNextPageToken != nil || subsToken != nil else { return }
+        guard !isLoadingMoreShorts, shortsNextPageToken != nil else { return }
         isLoadingMoreShorts = true
         defer { isLoadingMoreShorts = false }
         _ = await fetchOneShortsPage()
     }
 
-    /// Fetches one increment of Shorts content: a FEshorts search-continuation page
-    /// if available, falling back to one subscriptions-continuation page if the
-    /// search page is exhausted or returned nothing new. Search results land in
-    /// `shortsVideos`; subs results land in `sections[subscriptions].videos` — both
-    /// are surfaced together via `homeShortsVideos`.
+    /// Fetches one search-continuation page of Shorts. The Shorts row never uses the
+    /// pages of the video grid: that made one scroll of the row move the grid's feed.
     /// Returns `true` if any new videos were appended.
     private func fetchOneShortsPage() async -> Bool {
-        // Phase 1: one search page (srch: token from fetchShorts).
-        if let token = shortsNextPageToken {
-            homeLog.notice("fetchOneShortsPage search: fetching token=\(String(token.prefix(16)))\u{2026}")
-            do {
-                let more = try await api.fetchShortsMore(continuationToken: token)
-                let existingIDs = Set(shortsVideos.map(\.id))
-                let newVideos = more.videos.filter { !existingIDs.contains($0.id) }
-                shortsVideos.append(contentsOf: newVideos)
-                shortsNextPageToken = more.nextPageToken
-                homeLog.notice(
-                    "fetchOneShortsPage search: added \(newVideos.count) total=\(shortsVideos.count) hasMore=\(more.nextPageToken != nil)"
-                )
-                if !newVideos.isEmpty {
-                    return true
-                }
-                // Search page returned 0 new Shorts — fall through to Phase 2
-            } catch {
-                homeLog.error("fetchOneShortsPage search: failed: \(error.localizedDescription)")
-                shortsNextPageToken = nil
-            }
+        guard let token = shortsNextPageToken else { return false }
+        do {
+            let more = try await api.fetchShortsMore(continuationToken: token)
+            let existingIDs = Set(shortsVideos.map(\.id))
+            let newVideos = more.videos.filter { !existingIDs.contains($0.id) }
+            shortsVideos.append(contentsOf: newVideos)
+            shortsNextPageToken = more.nextPageToken
+            homeLog.notice(
+                "fetchOneShortsPage: added \(newVideos.count) total=\(shortsVideos.count) hasMore=\(more.nextPageToken != nil)"
+            )
+            return !newVideos.isEmpty
+        } catch {
+            homeLog.error("fetchOneShortsPage: failed: \(error.localizedDescription)")
+            shortsNextPageToken = nil
+            return false
         }
-        // Phase 2: one subs page when search is exhausted or returned nothing new.
-        if let subs = sections.first(where: { $0.section.type == .subscriptions }),
-            let task = nextPageTask(sectionId: subs.id)
-        {
-            let previousCount = subs.videos.count
-            guard await task.value else { return false }
-            let newCount = sections.first { $0.id == subs.id }?.videos.count ?? 0
-            homeLog.notice("fetchOneShortsPage subs: added \(newCount - previousCount)")
-            return newCount > previousCount
-        }
-        return false
     }
 
-    /// Auto-loads an additional page of FEshorts if the current count falls below
+    /// Auto-loads more Shorts search pages if the current count falls below
     /// the threshold needed to fill 2 horizontal screens.
     /// iOS: ~3 cards/screen → threshold = 6; tvOS: ~4 cards/screen → threshold = 8.
     func loadMoreShortsIfNeeded() async {
@@ -451,36 +286,19 @@ public final class HomeViewModel {
         #else
         let threshold = 6
         #endif
-        guard !isLoadingMoreShorts else {
-            homeLog.notice("loadMoreShortsIfNeeded: skipped — already loading")
-            return
-        }
-        guard shortsVideos.count < threshold, shortsNextPageToken != nil else {
-            // If search token is exhausted but subs has a continuation, Phase 2 of
-            // fetchOneShortsPage will cover it. Nothing to do here.
-            homeLog.notice(
-                "loadMoreShortsIfNeeded: skipped count=\(shortsVideos.count) hasToken=\(shortsNextPageToken != nil) loading=\(isLoadingMoreShorts)"
-            )
-            return
-        }
+        guard !isLoadingMoreShorts else { return }
         isLoadingMoreShorts = true
         defer { isLoadingMoreShorts = false }
-        var loopIteration = 0
-        // Loop until we have at least `threshold` items or pages run out.
         while shortsVideos.count < threshold, shortsNextPageToken != nil {
-            loopIteration += 1
-            homeLog.notice(
-                "loadMoreShortsIfNeeded: loop=\(loopIteration) count=\(shortsVideos.count) threshold=\(threshold)")
             guard await fetchOneShortsPage() else { break }
         }
     }
 
-    /// Continues fetching Shorts pages in the background (search continuation, then
-    /// subscriptions continuation) until `homeShortsVideos.count` reaches
-    /// `preloadHighThreshold` or both sources are exhausted. Started as a
-    /// fire-and-forget task after `load()` finishes its fast initial fill
-    /// (`loadMoreShortsIfNeeded`), so the Shorts row keeps growing for an
-    /// endless-scroll experience without delaying `isRefreshing = false`.
+    /// Continues fetching Shorts search pages in the background until
+    /// `homeShortsVideos.count` reaches `preloadHighThreshold` or the search has no more
+    /// pages. Started as a fire-and-forget task after `load()` finishes its fast initial
+    /// fill (`loadMoreShortsIfNeeded`), so the Shorts row keeps growing without delaying
+    /// `isRefreshing = false`.
     private func preloadMoreShorts() async {
         #if os(tvOS)
         let preloadHighThreshold = 50
@@ -490,28 +308,14 @@ public final class HomeViewModel {
         guard !isLoadingMoreShorts else { return }
         isLoadingMoreShorts = true
         defer { isLoadingMoreShorts = false }
-        var loopIteration = 0
-        while !Task.isCancelled, homeShortsVideos.count < preloadHighThreshold {
-            let subsToken = sections.first { $0.section.type == .subscriptions }?.nextPageToken
-            guard shortsNextPageToken != nil || subsToken != nil else {
-                homeLog.notice(
-                    "preloadMoreShorts: stopping — no continuation tokens left, count=\(homeShortsVideos.count)")
-                break
-            }
-            loopIteration += 1
-            homeLog.notice(
-                "preloadMoreShorts: iteration=\(loopIteration) count=\(homeShortsVideos.count)/\(preloadHighThreshold)")
-            guard await fetchOneShortsPage() else {
-                homeLog.notice("preloadMoreShorts: stopping — page returned no new videos")
-                break
-            }
+        while !Task.isCancelled, homeShortsVideos.count < preloadHighThreshold, shortsNextPageToken != nil {
+            guard await fetchOneShortsPage() else { break }
         }
     }
 
     // MARK: - Private fetch helpers
 
-    /// Fetches the FEshorts feed. Non-isolated so it runs concurrently with
-    /// the home/subs task group.
+    /// Non-isolated so it runs concurrently with the feed request.
     private static func fetchShortsVideos(api: any InnerTubeAPIProtocol) async -> ([Video], String?) {
         do {
             let group = try await api.fetchShorts()
@@ -524,74 +328,52 @@ public final class HomeViewModel {
         }
     }
 
-    /// Non-isolated so child tasks run on the global executor and network
-    /// calls can overlap.
-    private static func fetchVideos(
-        type: BrowseSection.SectionType, api: any InnerTubeAPIProtocol
-    ) async -> ([Video], String?) {
+    /// Signed in: the first source that has a video for the grid, in the order
+    /// subscriptions, recommended, popular. Signed out: the locally followed channels only.
+    private static func fetchFirstPage(
+        api: any InnerTubeAPIProtocol,
+        isSignedIn: Bool,
+        localSubscriptions: @Sendable () async -> [Video]
+    ) async -> (source: FeedSource, page: VideoGroup)? {
+        guard isSignedIn else {
+            let local = await localSubscriptions()
+            return local.isEmpty ? nil : (.subscriptions, VideoGroup(title: "Subscriptions", videos: local))
+        }
+        for source in [FeedSource.subscriptions, .recommended, .popular] {
+            do {
+                let page = try await fetchPage(of: source, token: nil, api: api)
+                homeLog.notice("fetchFirstPage \(String(describing: source)): videos=\(page.videos.count)")
+                if page.videos.contains(where: { !$0.isShort }) { return (source, page) }
+            } catch {
+                homeLog.error("fetchFirstPage \(String(describing: source)): \(error.localizedDescription)")
+            }
+        }
+        return nil
+    }
+
+    private static func fetchNextPage(
+        of source: FeedSource, token: String, api: any InnerTubeAPIProtocol
+    ) async -> VideoGroup? {
         do {
-            switch type {
-            case .subscriptions:
-                let group = try await api.fetchSubscriptions()
-                let shortsCount = group.videos.filter { $0.isShort }.count
-                homeLog.notice(
-                    "fetchVideos subs: total=\(group.videos.count) shorts=\(shortsCount) regular=\(group.videos.count - shortsCount)"
-                )
-                return (Array(group.videos.prefix(InnerTubeClients.maxVideoResults)), group.nextPageToken)
-            case .home:
-                let rows = try await api.fetchHomeRows()
-                let token = rows.last(where: { $0.nextPageToken != nil })?.nextPageToken
-                var seen = Set<String>()
-                let deduped = rows.flatMap(\.videos).filter { seen.insert($0.id).inserted }
-                let fetchedShortsCount = deduped.filter { $0.isShort }.count
-                homeLog.notice(
-                    "fetchVideos home: total=\(deduped.count) shorts=\(fetchedShortsCount) regular=\(deduped.count - fetchedShortsCount)"
-                )
-                if deduped.isEmpty {
-                    // Home feed empty (no watch history / feedNudgeRenderer) — fall back to popular
-                    let popular = try await api.search(query: "popular")
-                    return (popular.videos, popular.nextPageToken)
-                }
-                return (Array(deduped.prefix(InnerTubeClients.maxVideoResults)), token)
-            default:
-                return ([], nil)
+            return try await retryWithBackoff(label: "HomeVM.\(String(describing: source))") {
+                try await fetchPage(of: source, token: token, api: api)
             }
         } catch {
-            homeLog.error("HomeViewModel fetch \(String(describing: type)): \(error.localizedDescription)")
-            return ([], nil)
+            homeLog.error("fetchNextPage \(String(describing: source)): \(error.localizedDescription)")
+            return nil
         }
     }
 
-    private static func fetchMoreVideos(
-        type: BrowseSection.SectionType, token: String, api: any InnerTubeAPIProtocol
-    ) async -> (videos: [Video], nextPageToken: String?)? {
-        do {
-            switch type {
-            case .subscriptions:
-                let group = try await retryWithBackoff(label: "HomeVM.subs") {
-                    try await api.fetchSubscriptions(continuationToken: token)
-                }
-                let shortsCount = group.videos.filter { $0.isShort }.count
-                homeLog.notice(
-                    "fetchMoreVideos subs: total=\(group.videos.count) shorts=\(shortsCount) regular=\(group.videos.count - shortsCount)"
-                )
-                return (group.videos, group.nextPageToken)
-            case .home:
-                let rows = try await retryWithBackoff(label: "HomeVM.home") {
-                    try await api.fetchHomeRows(continuationToken: token)
-                }
-                let nextToken = rows.last(where: { $0.nextPageToken != nil })?.nextPageToken
-                // Dedup within the page — YouTube can return the same video ID
-                // in multiple shelves of the same continuation response.
-                var seen = Set<String>()
-                let deduped = rows.flatMap(\.videos).filter { seen.insert($0.id).inserted }
-                return (deduped, nextToken)
-            default:
-                return ([], nil)
-            }
-        } catch {
-            homeLog.error("HomeViewModel loadMore \(String(describing: type)): \(error.localizedDescription)")
-            return nil
+    private static func fetchPage(
+        of source: FeedSource, token: String?, api: any InnerTubeAPIProtocol
+    ) async throws -> VideoGroup {
+        switch source {
+        case .subscriptions:
+            try await api.fetchSubscriptions(continuationToken: token)
+        case .recommended:
+            try await api.fetchHome(continuationToken: token)
+        case .popular:
+            try await api.search(query: popularQuery, continuationToken: token, filter: .default)
         }
     }
 }

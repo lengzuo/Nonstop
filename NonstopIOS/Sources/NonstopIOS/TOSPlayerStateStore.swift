@@ -4,7 +4,7 @@ import SwiftUI
 import NonstopIOSCore
 import os
 
-private let tosStoreLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayerStateStore")
+private let tosStoreLog = Logger(subsystem: appSubsystem, category: "TOSPlayerStateStore")
 
 // MARK: - TOSPlayerStateStore
 //
@@ -122,11 +122,7 @@ public final class TOSPlayerStateStore {
                 } else {
                     tosStoreLog.notice(
                         "[snapshot] takesnapshot received but no active vm — posting snapshot.taken anyway")
-                    CFNotificationCenterPostNotification(
-                        CFNotificationCenterGetDarwinNotifyCenter(),
-                        CFNotificationName("com.pehban.nonstop.tosplayer.snapshot.taken" as CFString),
-                        nil, nil, true
-                    )
+                    DarwinSignal.post("tosplayer.snapshot.taken")
                 }
             },
             "com.pehban.nonstop.tosplayer.takesnapshot" as CFString,

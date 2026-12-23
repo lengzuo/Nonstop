@@ -205,7 +205,7 @@ The builder reads `AGENTS.md` and `.claude/rules/swift.md` first. The main rules
 
 Send this message:
 
-> Read `docs/superpowers/plans/2026-12-14-night-shift-handoff.md`. Use a workflow to run the team in section 7 on the work items in section 5. Do not ask me anything except the owner gates in section 6. Give me one report at the end.
+> Read `docs/plans/2026-12-14-night-shift-handoff.md`. Use a workflow to run the team in section 7 on the work items in section 5. Do not ask me anything except the owner gates in section 6. Give me one report at the end.
 
 The words "use a workflow" permit multi-agent orchestration. The default size limit is about 10 agents for each workflow, so the leader runs one or two work items for each workflow run.
 

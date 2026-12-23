@@ -17,220 +17,55 @@ import Foundation
 ///   - baseURL: Base URL used to resolve relative URIs in the manifest.
 /// - Returns: Dictionary mapping height in pixels to the best variant URL for that height.
 public func parseHLSMasterManifest(_ manifestText: String, baseURL: URL) -> [Int: URL] {
-    var variants: [Int: URL] = [:]
-    var variantIsH264: [Int: Bool] = [:]
-    let lines = manifestText.components(separatedBy: .newlines)
-    var pendingHeight: Int? = nil
-    var pendingIsH264: Bool = false
-
-    for line in lines {
-        let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-        if trimmed.hasPrefix("#EXT-X-STREAM-INF") {
-            pendingHeight = nil
-            pendingIsH264 = false
-
-            if let range = trimmed.range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression) {
-                let match = String(trimmed[range])
-                if let xIdx = match.firstIndex(of: "x"),
-                    let height = Int(match[match.index(after: xIdx)...])
-                {
-                    pendingHeight = height
-                }
-            }
-            if let codecsRange = trimmed.range(of: #"CODECS="[^"]*""#, options: .regularExpression) {
-                pendingIsH264 = trimmed[codecsRange].contains("avc1")
-            }
-
-        } else if !trimmed.hasPrefix("#"), !trimmed.isEmpty, let height = pendingHeight {
-            let variantURL: URL?
-            if trimmed.hasPrefix("http") {
-                variantURL = URL(string: trimmed)
-            } else {
-                variantURL = URL(string: trimmed, relativeTo: baseURL).map { $0.absoluteURL }
-            }
-
-            if let resolvedURL = variantURL {
-                if variants[height] == nil {
-                    variants[height] = resolvedURL
-                    variantIsH264[height] = pendingIsH264
-                } else {
-                    #if !os(tvOS)
-                    // iOS/macOS: upgrade HEVC variant to H.264 if one arrives later.
-                    if !(variantIsH264[height] ?? false) && pendingIsH264 {
-                        variants[height] = resolvedURL
-                        variantIsH264[height] = true
-                    }
-                    #endif
-                }
-            }
-            pendingHeight = nil
-            pendingIsH264 = false
-
-        } else if trimmed.hasPrefix("#") {
-            // Any tag other than #EXT-X-STREAM-INF resets pending state so
-            // we don't accidentally attach a URI from a different entry.
-            if pendingHeight != nil, !trimmed.hasPrefix("#EXT-X-STREAM-INF") {
-                pendingHeight = nil
-                pendingIsH264 = false
-            }
+    var best: [Int: (url: URL, isH264: Bool)] = [:]
+    for variant in HLSVariant.all(in: manifestText) {
+        guard let height = variant.height, let url = variant.url(relativeTo: baseURL) else { continue }
+        guard let current = best[height] else {
+            best[height] = (url, variant.isH264)
+            continue
         }
+        #if !os(tvOS)
+        if !current.isH264, variant.isH264 { best[height] = (url, true) }
+        #endif
     }
-
-    return variants
+    return best.mapValues(\.url)
 }
 
-/// Parses a map of stream height → variant URL from the HLS master manifest for a
-/// specific dubbed-audio content ID. Used by switchHLSLanguage to update hlsVariantURLs.
-/// If `contentID` is nil, returns original-audio variant URLs (no YT-EXT-AUDIO-CONTENT-ID).
+/// Returns a map of stream height → variant URL for one dubbed-audio content ID.
+/// A nil `contentID` returns the variants with the original audio.
 public func parseHLSVariantURLsForLanguage(
     _ contentID: String?,
     from manifest: String,
     baseURL: URL
 ) -> [Int: URL] {
-    let lines = manifest.components(separatedBy: "\n")
-    var result: [Int: URL] = [:]
-    var i = 0
-    while i < lines.count {
-        let line = lines[i].trimmingCharacters(in: .whitespaces)
-        if line.hasPrefix("#EXT-X-STREAM-INF:") {
-            let hasContentID = line.contains("YT-EXT-AUDIO-CONTENT-ID=")
-            let matches: Bool
-            if let lang = contentID {
-                matches =
-                    line.contains("YT-EXT-AUDIO-CONTENT-ID=\"\(lang)\"")
-                    || line.contains("YT-EXT-AUDIO-CONTENT-ID=\(lang)")
-            } else {
-                matches = !hasContentID
-            }
-            guard matches else {
-                i += 2
-                continue
-            }
-
-            var height = 0
-            if let resRange = line.range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression) {
-                let resPart = String(line[resRange])
-                if let h = resPart.components(separatedBy: "x").last.flatMap(Int.init) {
-                    height = h
-                }
-            }
-            i += 1
-            while i < lines.count {
-                let candidate = lines[i].trimmingCharacters(in: .whitespaces)
-                if !candidate.isEmpty && !candidate.hasPrefix("#") { break }
-                i += 1
-            }
-            if i < lines.count, height > 0 {
-                let uriLine = lines[i].trimmingCharacters(in: .whitespaces)
-                let resolved: URL?
-                if uriLine.hasPrefix("http://") || uriLine.hasPrefix("https://") {
-                    resolved = URL(string: uriLine)
-                } else {
-                    let baseDir = baseURL.deletingLastPathComponent()
-                    resolved = URL(string: uriLine, relativeTo: baseDir).map { $0.absoluteURL }
-                }
-                if let url = resolved { result[height] = url }
-            }
-        }
-        i += 1
+    let matching = HLSVariant.all(in: manifest).filter { variant in
+        contentID.map(variant.hasAudioContentID) ?? !variant.hasAudioContentID
     }
-    return result
+    return urlsByHeight(matching, baseURL: baseURL, uniquingWith: { _, last in last })
 }
 
-/// Parses an HLS master M3U8 manifest and returns a map of stream height → variant URL
-/// for all streams present. Handles both absolute and relative URIs.
-/// Returns one URL per quality level — the first variant seen per height (original audio when
-/// available, first dubbed entry as fallback when the manifest omits no-CONTENT-ID variants).
+/// Returns one variant URL for each height. The first one wins, because YouTube lists the
+/// original audio before the dubbed audio.
 public func parseHLSAllVariants(from manifest: String, baseURL: URL) -> [Int: URL] {
-    let lines = manifest.components(separatedBy: "\n")
-    var result: [Int: URL] = [:]
-    var i = 0
-    while i < lines.count {
-        let line = lines[i].trimmingCharacters(in: .whitespaces)
-        if line.hasPrefix("#EXT-X-STREAM-INF:") {
-            var height = 0
-            if let resRange = line.range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression) {
-                let resPart = String(line[resRange])
-                if let h = resPart.components(separatedBy: "x").last.flatMap(Int.init) {
-                    height = h
-                }
-            }
-            i += 1
-            while i < lines.count {
-                let candidate = lines[i].trimmingCharacters(in: .whitespaces)
-                if !candidate.isEmpty && !candidate.hasPrefix("#") { break }
-                i += 1
-            }
-            if i < lines.count, height > 0 {
-                let uriLine = lines[i].trimmingCharacters(in: .whitespaces)
-                let resolved: URL?
-                if uriLine.hasPrefix("http://") || uriLine.hasPrefix("https://") {
-                    resolved = URL(string: uriLine)
-                } else {
-                    let baseDir = baseURL.deletingLastPathComponent()
-                    resolved = URL(string: uriLine, relativeTo: baseDir).map { $0.absoluteURL }
-                }
-                if let url = resolved, result[height] == nil {
-                    // First entry per height wins — for YouTube's manifest order
-                    // (original first, then dubbed per quality), this naturally
-                    // selects the original audio variant.
-                    result[height] = url
-                }
-            }
-        }
-        i += 1
-    }
-    return result
+    urlsByHeight(HLSVariant.all(in: manifest), baseURL: baseURL, uniquingWith: { first, _ in first })
 }
 
-/// Parses an HLS master M3U8 manifest and returns the URL of the best stream at ≥ `minHeight`.
-/// Handles both absolute URIs and relative paths (resolved against `baseURL`).
+/// Returns the URL of the highest variant that is at least `minHeight` high.
 public func parseHLSBestVariant(from manifest: String, baseURL: URL, minHeight: Int) -> URL? {
-    let lines = manifest.components(separatedBy: "\n")
-    var bestHeight = 0
-    var bestURL: URL?
-    var i = 0
-    while i < lines.count {
-        let line = lines[i].trimmingCharacters(in: .whitespaces)
-        if line.hasPrefix("#EXT-X-STREAM-INF:") {
-            // No CONTENT-ID guard needed: the `height > bestHeight` condition naturally
-            // selects the first entry per quality level (original audio in YouTube's
-            // manifest order, or the first dubbed entry if no original exists).
-            // Extract height from RESOLUTION=WxH
-            var height = 0
-            if let resRange = line.range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression) {
-                let resPart = String(line[resRange])  // "RESOLUTION=1280x720"
-                if let h = resPart.components(separatedBy: "x").last.flatMap(Int.init) {
-                    height = h
-                }
-            }
-            // Skip to next non-empty, non-comment line (the URI)
-            i += 1
-            while i < lines.count {
-                let candidate = lines[i].trimmingCharacters(in: .whitespaces)
-                if !candidate.isEmpty && !candidate.hasPrefix("#") { break }
-                i += 1
-            }
-            if i < lines.count, height >= minHeight, height > bestHeight {
-                let uriLine = lines[i].trimmingCharacters(in: .whitespaces)
-                let resolved: URL?
-                if uriLine.hasPrefix("http://") || uriLine.hasPrefix("https://") {
-                    resolved = URL(string: uriLine)
-                } else {
-                    // Relative URI — resolve against the directory of the master manifest URL
-                    let baseDir = baseURL.deletingLastPathComponent()
-                    resolved = URL(string: uriLine, relativeTo: baseDir).map { $0.absoluteURL }
-                }
-                if let url = resolved {
-                    bestHeight = height
-                    bestURL = url
-                }
-            }
-        }
-        i += 1
+    parseHLSAllVariants(from: manifest, baseURL: baseURL)
+        .filter { $0.key >= minHeight }
+        .max { $0.key < $1.key }?
+        .value
+}
+
+private func urlsByHeight(
+    _ variants: [HLSVariant], baseURL: URL, uniquingWith combine: (URL, URL) -> URL
+) -> [Int: URL] {
+    let pairs = variants.compactMap { variant -> (Int, URL)? in
+        guard let height = variant.height, height > 0, let url = variant.url(relativeTo: baseURL) else { return nil }
+        return (height, url)
     }
-    return bestURL
+    return Dictionary(pairs, uniquingKeysWith: combine)
 }
 
 /// Produces an AVFoundation-safe HLS master while preserving separate audio renditions.
@@ -263,12 +98,7 @@ public func filterHLSMasterManifest(
         }
 
         if trimmed.hasPrefix("#EXT-X-STREAM-INF:") {
-            let height: Int? =
-                trimmed
-                .range(of: #"RESOLUTION=\d+x(\d+)"#, options: .regularExpression)
-                .map { String(trimmed[$0]) }
-                .flatMap { $0.components(separatedBy: "x").last }
-                .flatMap(Int.init)
+            let height = HLSVariant.height(inTag: trimmed)
             let codecMatches = trimmed.localizedCaseInsensitiveContains(requiredVideoCodec)
             guard codecMatches, let height, height <= maximumHeight else {
                 shouldDropNextURI = true
@@ -323,13 +153,13 @@ public func parseHLSBestAudioPlaylistURL(from manifest: String, baseURL: URL) ->
     var audioURLByGroup: [String: URL] = [:]
     var bestGroup: (bandwidth: Int, group: String)?
     for line in lines {
-        if line.hasPrefix("#EXT-X-MEDIA:"), hlsAttribute("TYPE", in: line) == "AUDIO",
-            let group = hlsAttribute("GROUP-ID", in: line), let uri = hlsAttribute("URI", in: line),
+        if line.hasPrefix("#EXT-X-MEDIA:"), HLSAttribute.type.value(in: line) == "AUDIO",
+            let group = HLSAttribute.groupID.value(in: line), let uri = HLSAttribute.uri.value(in: line),
             let url = URL(string: uri, relativeTo: baseURL)?.absoluteURL
         {
             audioURLByGroup[group] = url
-        } else if line.hasPrefix("#EXT-X-STREAM-INF:"), let group = hlsAttribute("AUDIO", in: line) {
-            let bandwidth = hlsAttribute("BANDWIDTH", in: line).flatMap(Int.init) ?? 0
+        } else if line.hasPrefix("#EXT-X-STREAM-INF:"), let group = HLSAttribute.audio.value(in: line) {
+            let bandwidth = HLSAttribute.bandwidth.value(in: line).flatMap(Int.init) ?? 0
             if bandwidth > (bestGroup?.bandwidth ?? -1) { bestGroup = (bandwidth, group) }
         }
     }
@@ -337,10 +167,17 @@ public func parseHLSBestAudioPlaylistURL(from manifest: String, baseURL: URL) ->
     return audioURLByGroup.values.first
 }
 
-private func hlsAttribute(_ name: String, in line: String) -> String? {
-    let pattern = "(?:[:,])" + NSRegularExpression.escapedPattern(for: name) + #"=("[^"]*"|[^,]*)"#
-    guard let range = line.range(of: pattern, options: .regularExpression) else { return nil }
-    let match = line[range]
-    guard let equals = match.firstIndex(of: "=") else { return nil }
-    return String(match[match.index(after: equals)...]).trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+private enum HLSAttribute: String, CaseIterable {
+    case type = "TYPE"
+    case groupID = "GROUP-ID"
+    case uri = "URI"
+    case audio = "AUDIO"
+    case bandwidth = "BANDWIDTH"
+
+    private static let patterns = Dictionary(
+        uniqueKeysWithValues: allCases.map { ($0, TextPattern("[:,]" + $0.rawValue + #"=(?:"([^"]*)"|([^,]*))"#)) })
+
+    func value(in line: String) -> String? {
+        Self.patterns[self]?.firstCapture(in: line)
+    }
 }

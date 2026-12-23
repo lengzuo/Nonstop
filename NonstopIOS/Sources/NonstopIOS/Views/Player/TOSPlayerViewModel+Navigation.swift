@@ -3,7 +3,7 @@ import Foundation
 import os
 import NonstopIOSCore
 
-private let tosLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayer")
+private let tosLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 
 // MARK: - Navigation (swipe left/right)
 //

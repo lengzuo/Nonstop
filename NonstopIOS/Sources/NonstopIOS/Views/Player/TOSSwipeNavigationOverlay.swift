@@ -1,3 +1,4 @@
+import NonstopIOSCore
 import SwiftUI
 import os
 
@@ -5,7 +6,7 @@ import os
 import UIKit
 #endif
 
-private let swipeLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSSwipe")
+private let swipeLog = Logger(subsystem: appSubsystem, category: "TOSSwipe")
 
 // MARK: - TOSSwipeNavigationOverlay
 //

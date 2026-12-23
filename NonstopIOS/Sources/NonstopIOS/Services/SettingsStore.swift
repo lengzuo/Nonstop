@@ -1,7 +1,7 @@
 import Foundation
+import NonstopIOSCore
 import OSLog
 import Observation
-import NonstopIOSCore
 
 private let settingsLog = Logger(subsystem: appSubsystem, category: "Settings")
 

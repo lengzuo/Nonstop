@@ -132,7 +132,7 @@ struct CommentRowView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Text(timestampLinkedAttributedString(comment.text))
+                LinkedText(comment.text)
                     .font(.callout)
                 if !comment.likeCount.isEmpty {
                     HStack(spacing: AppTheme.Space.s1) {
@@ -146,15 +146,6 @@ struct CommentRowView: View {
             }
         }
     }
-
-    private func timestampLinkedAttributedString(_ text: String) -> AttributedString {
-        var attributed = AttributedString(text)
-        for (range, seconds) in findTimestamps(in: text) {
-            guard let attrRange = Range(range, in: attributed) else { continue }
-            attributed[attrRange].link = URL(string: "nonstop://seek/\(Int(seconds))")
-        }
-        return attributed
-    }
 }
 
 // MARK: - EndCardOverlay
@@ -164,13 +155,13 @@ struct CommentRowView: View {
 /// the controls overlay is visible (consistent with official YouTube behaviour).
 #if !os(tvOS)
 struct EndCardOverlay: View {
-    let cards: [EndCard]
-    let currentTime: TimeInterval
+    // The view model, not the time: only this view then redraws on each playback tick.
+    let vm: PlaybackViewModel
     let onSelect: (EndCard) -> Void
 
     private var visibleCards: [EndCard] {
-        let ms = Int(currentTime * 1000)
-        return cards.filter { $0.style == .video && $0.videoId != nil && ms >= $0.startMs && ms <= $0.endMs }
+        let ms = Int(vm.currentTime * 1000)
+        return vm.endCards.filter { $0.style == .video && $0.videoId != nil && ms >= $0.startMs && ms <= $0.endMs }
     }
 
     var body: some View {

@@ -29,7 +29,9 @@ public final class BrowseViewModel {
 
     public private(set) var sections: [BrowseSection] = BrowseSection.defaultSections
     public private(set) var currentSection: BrowseSection = BrowseSection.defaultSections[0]
-    public private(set) var videoGroups: [VideoGroup] = []
+    public private(set) var videoGroups: [VideoGroup] = [] {
+        didSet { feedMemo = nil }
+    }
     /// Populated when the current section is `.channels`; empty for all other sections.
     public private(set) var subscribedChannels: [Channel] = []
     public private(set) var isLoading: Bool = false
@@ -37,12 +39,15 @@ public final class BrowseViewModel {
     /// which covers the initial/refresh fetch. Keeping these separate prevents the preload
     /// cache work that follows the initial fetch from blocking subsequent loadMore calls.
     private var isLoadingMore: Bool = false
+    public private(set) var didFailLoadingMore: Bool = false
     public var error: Error?
     /// True when the current section requires authentication and the user is not signed in.
     public private(set) var isAuthRequired: Bool = false
     /// Shorts fetched from FEshorts for the Recommended section.
     /// Always empty for all other sections.
-    public private(set) var recommendedShortsVideos: [Video] = []
+    public private(set) var recommendedShortsVideos: [Video] = [] {
+        didSet { feedMemo = nil }
+    }
     /// Keeps track of Most Relevant shelf videos
     public private(set) var mostRelevantVideos: [Video] = []
     /// Timestamp of the last successful content fetch for the current section.
@@ -54,6 +59,26 @@ public final class BrowseViewModel {
     /// Called with the Home page's videos after each successful Home load (empty when
     /// signed out). The iOS app uses it to refresh the Home Screen widget (task #353).
     @ObservationIgnored public var onHomeLoaded: (@MainActor ([Video]) -> Void)?
+
+    private struct FeedMemo {
+        let section: BrowseSection.SectionType
+        let filter: FeedFilter
+        let feed: SectionFeed
+    }
+
+    @ObservationIgnored private var feedMemo: FeedMemo?
+
+    /// Recomputed only when the videos, the section or the filter change.
+    public func feed(for section: BrowseSection.SectionType, filter: FeedFilter) -> SectionFeed {
+        // Read both on each call, or SwiftUI does not observe them when the memo is used.
+        let groups = videoGroups
+        let recommendedShorts = recommendedShortsVideos
+        if let feedMemo, feedMemo.section == section, feedMemo.filter == filter { return feedMemo.feed }
+        let feed = SectionFeed(
+            groups: groups, recommendedShorts: recommendedShorts, section: section, filter: filter)
+        feedMemo = FeedMemo(section: section, filter: filter, feed: feed)
+        return feed
+    }
 
     // MARK: - Dependencies
 
@@ -72,11 +97,12 @@ public final class BrowseViewModel {
     /// because the unauthenticated `/browse` home feed returned 0 videos.
     /// In this mode, pagination must also go through `/search` (not `/browse`).
     private var recommendedUsesSearchFallback: Bool = false
+    private var recommendedPager = FeedPager()
     /// True when a non-nil auth token has been set via updateAuthToken(_:).
     /// Used to select between the authenticated YouTube endpoints and the local RSS feed path.
     private var hasAuthToken: Bool = false
     private var settingsProvider: (any BrowseSettingsProviding)?
-    private var hideObserverTasks: [Task<Void, Never>] = []
+    private let observers = NotificationObservers()
 
     public init(
         api: any InnerTubeAPIProtocol = InnerTubeAPI(), initialSection: BrowseSection? = nil,
@@ -93,40 +119,19 @@ public final class BrowseViewModel {
             }
             currentSection = initial
         }
-        observeFeedHideNotifications()
+        observeNotifications()
     }
 
     // MARK: - Feed hide handling
 
-    private func observeFeedHideNotifications() {
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.removeVideo(id: videoId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .watchLaterDidChange) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.applyWatchLaterChange(videoId: videoId, added: note.userInfo?["added"] as? Bool ?? false)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
-                    self.removeChannel(id: channelId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .activeChannelDidChange) {
-                    guard let self, self.hasAuthToken else { continue }
-                    self.loadContent(refresh: true, source: "channelSwitch")
-                }
-            })
+    private func observeNotifications() {
+        observers.onHideVideo { [weak self] in self?.removeVideo(id: $0) }
+        observers.onHideChannel { [weak self] in self?.removeChannel(id: $0) }
+        observers.onWatchLaterChange { [weak self] in self?.applyWatchLaterChange(videoId: $0, added: $1) }
+        observers.onActiveChannelChange { [weak self] in
+            guard let self, self.hasAuthToken else { return }
+            self.loadContent(refresh: true, source: "channelSwitch")
+        }
     }
 
     public func removeVideo(id: String) {
@@ -196,6 +201,7 @@ public final class BrowseViewModel {
 
     public func loadContent(for section: BrowseSection? = nil, refresh: Bool = false, source: String = "unknown") {
         let target = section ?? currentSection
+        didFailLoadingMore = false
         let chCount = subscribedChannels.count
         let vCount = videoGroups.flatMap(\.videos).count
         let loading = isLoading
@@ -247,6 +253,15 @@ public final class BrowseViewModel {
         }
         fetchTask?.cancel()
         fetchTask = Task { await fetchSection(target) }
+    }
+
+    public var isLoadingNextPage: Bool { isLoadingMore }
+
+    public var hasMorePages: Bool { videoGroups.last?.nextPageToken != nil }
+
+    public func retryLoadMore() {
+        guard let last = videoGroups.last?.videos.last else { return }
+        loadMoreIfNeeded(lastVideo: last)
     }
 
     public func loadMoreIfNeeded(lastVideo: Video) {
@@ -301,10 +316,13 @@ public final class BrowseViewModel {
 
     /// Triggers a content reload when auth state changes.
     /// Sets the token on the API first so that the fetch always runs authenticated.
-    public func updateAuthToken(_ token: String?) async {
+    /// `reloadsContent: false` is for an owner that does not show the current section,
+    /// so a sign-in does not load a feed that no view shows.
+    public func updateAuthToken(_ token: String?, reloadsContent: Bool = true) async {
         let wasAuthenticated = hasAuthToken
         hasAuthToken = token != nil
         await api.setAuthToken(token)
+        guard reloadsContent else { return }
         if token != nil {
             // Signed in — reload everything
             loadContent(refresh: true, source: "updateAuthToken")
@@ -403,6 +421,7 @@ public final class BrowseViewModel {
                 let videos = ids.map { Video(id: $0, title: $0, channelTitle: "Test Channel") }
                 isAuthRequired = false
                 recommendedUsesSearchFallback = false
+                recommendedPager = FeedPager()
                 videoGroups = [VideoGroup(title: "Recommended", videos: videos)]
                 break
             }
@@ -433,12 +452,15 @@ public final class BrowseViewModel {
                     )
                     var deduped = popular
                     deduped.videos = deduplicated(popular.videos)
+                    recommendedPager = FeedPager()
                     videoGroups = [deduped]
                 } else {
                     isAuthRequired = false
                     recommendedUsesSearchFallback = false
+                    recommendedPager = FeedPager(firstPage: group)
                     var deduped = group
                     deduped.videos = deduplicated(group.videos)
+                    deduped.nextPageToken = recommendedPager.nextToken
                     videoGroups = [deduped]
                 }
             }
@@ -449,14 +471,19 @@ public final class BrowseViewModel {
                 if !Task.isCancelled {
                     isAuthRequired = group.videos.isEmpty
                     mostRelevantVideos = group.videos.filter(\.isMostRelevant)
-                    let initialLoad = group.videos.map {"id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"}
+                    let initialLoad = group.videos.map {
+                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"
+                    }
                     browseLog.debug("fetchSectionBody fetchSubscriptions initialLoad=\(initialLoad)")
                     let hideMostRelevantSection = settingsProvider?.hideMostRelevantSection ?? false
                     var deduped = group
-                    deduped.videos = hideMostRelevantSection
+                    deduped.videos =
+                        hideMostRelevantSection
                         ? group.videos.filter { !$0.isMostRelevant }
                         : deduplicated(group.videos)
-                    deduped.videos = deduped.videos.sorted { ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast) }
+                    deduped.videos = deduped.videos.sorted {
+                        ($0.publishedAt ?? .distantPast) > ($1.publishedAt ?? .distantPast)
+                    }
                     videoGroups = deduped.videos.isEmpty ? [] : [deduped]
                 }
             } else {
@@ -616,6 +643,7 @@ public final class BrowseViewModel {
         }
         browseLog.notice("fetchNextPage start: section=\(section.title) token=\(token.prefix(20))…")
         isLoadingMore = true
+        didFailLoadingMore = false
         defer { isLoadingMore = false }
         do {
             switch section.type {
@@ -663,10 +691,13 @@ public final class BrowseViewModel {
                     if Task.isCancelled {
                         browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
                     } else {
+                        recommendedPager.advance(sent: token, page: group)
+                        var page = group
+                        page.nextPageToken = recommendedPager.nextToken
                         browseLog.notice(
-                            "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(group.nextPageToken != nil)"
+                            "fetchNextPage success: section=\(section.title) newVideos=\(group.videos.count) nextToken=\(page.nextPageToken != nil)"
                         )
-                        mergeIntoFirstGroup(group)
+                        mergeIntoFirstGroup(page)
                     }
                 }
             case .subscriptions:
@@ -676,7 +707,9 @@ public final class BrowseViewModel {
                 if Task.isCancelled {
                     browseLog.notice("fetchNextPage cancelled: section=\(section.title)")
                 } else {
-                    let subs = group.videos.map {"id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"}
+                    let subs = group.videos.map {
+                        "id=\($0.id),isMostRelevant=\($0.isMostRelevant),isShort=\($0.isShort)"
+                    }
                     browseLog.notice(
                         "fetchNextPage success: section=\(section.title) newVideos=\(subs) nextToken=\(group.nextPageToken != nil)"
                     )
@@ -695,7 +728,8 @@ public final class BrowseViewModel {
                         // When hideMostRelevantSection is enabled, allow the insertion of most relevant videos
                         // when retrieved from pagination requests to preserver order, otherwise dedup as normal
                         // since they might already have been fetched in the in first page load in the most relevant shelf
-                        var seenIds = (settingsProvider?.hideMostRelevantSection ?? false)
+                        var seenIds =
+                            (settingsProvider?.hideMostRelevantSection ?? false)
                             ? firstGroupIDs.subtracting(mostRelevantIDs)
                             : firstGroupIDs
                         let newVideos = group.videos.filter { seenIds.insert($0.id).inserted }
@@ -826,6 +860,7 @@ public final class BrowseViewModel {
             if !Task.isCancelled {
                 browseLog.error("fetchNextPage failed: section=\(section.title) error=\(String(describing: error))")
                 self.error = error
+                didFailLoadingMore = true
             }
         }
     }

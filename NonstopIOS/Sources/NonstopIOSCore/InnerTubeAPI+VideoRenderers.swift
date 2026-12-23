@@ -166,7 +166,8 @@ extension InnerTubeAPI {
 
     func parseVideoGroup(from json: [String: Any], title: String?) throws -> VideoGroup {
         var videos: [Video] = []
-        var nextPageToken: String? = nil
+        var feedToken: String?
+        var shelfTokens: [String] = []
         // Tracks the approximate watched/published date from section group headers.
         // History (and similar sections) use itemSectionRenderer with a header title
         // like "Today", "Yesterday", "This week" that is the closest available date
@@ -193,16 +194,17 @@ extension InnerTubeAPI {
                 return
             }
             if let dict = obj as? [String: Any] {
-                // TVHTML5 gridRenderer stores its continuation in
-                // gridRenderer.continuations[0].nextContinuationData.continuation.
-                // Check this independently of the renderer dispatch below so we still
-                // recurse into gridRenderer.items to collect the video tiles.
-                if let continuations = dict["continuations"] as? [[String: Any]],
-                    let token = continuations.first
-                        .flatMap({ $0["nextContinuationData"] as? [String: Any] })
-                        .flatMap({ $0["continuation"] as? String })
-                {
-                    nextPageToken = token
+                // A "more items of one row" response. Its token pages that row only, so it
+                // must never become the feed token.
+                if let shelfPage = dict["horizontalListContinuation"] as? [String: Any] {
+                    if let token = nextContinuationToken(in: shelfPage) { shelfTokens.append(token) }
+                    walk(shelfPage["items"] as Any, depth: depth + 1)
+                    return
+                }
+                // gridRenderer and the "…Continuation" containers keep the token of the
+                // list they hold next to its items. Read it here and still recurse.
+                if let token = nextContinuationToken(in: dict) {
+                    feedToken = token
                 }
 
                 // TVHTML5 top-level browse response wrapper — jump straight to content.
@@ -232,13 +234,8 @@ extension InnerTubeAPI {
                     return
                 }
                 if let r = dict["sectionListRenderer"] as? [String: Any] {
-                    // Check for TV-style continuation token here too.
-                    if let continuations = r["continuations"] as? [[String: Any]],
-                        let token = continuations.first
-                            .flatMap({ $0["nextContinuationData"] as? [String: Any] })
-                            .flatMap({ $0["continuation"] as? String })
-                    {
-                        nextPageToken = token
+                    if let token = nextContinuationToken(in: r) {
+                        feedToken = token
                     }
                     if let contents = r["contents"] as? [[String: Any]] {
                         for section in contents {
@@ -251,9 +248,11 @@ extension InnerTubeAPI {
                             if renderer != nil {
                                 shelfRendererIndex += 1
                             }
-                            let horizontalItems = (renderer?["content"] as? [String: Any])?["horizontalListRenderer"] as? [String: Any]
+                            let horizontalItems =
+                                (renderer?["content"] as? [String: Any])?["horizontalListRenderer"] as? [String: Any]
                             let items = horizontalItems?["items"] as? [[String: Any]]
-                            let isMostRelevant = shelfRendererIndex == 1
+                            let isMostRelevant =
+                                shelfRendererIndex == 1
                                 && items?.count != 3
                                 && items?.allSatisfy { $0["tileRenderer"] is [String: Any] } == true
                             let firstVideoIndex = videos.count
@@ -271,24 +270,12 @@ extension InnerTubeAPI {
                     return
                 }
                 if let r = dict["shelfRenderer"] as? [String: Any] {
-                    // Extract shelf-level continuation if present.
-                    if let contToken = (r["continuations"] as? [[String: Any]])?.first
-                        .flatMap({ $0["nextContinuationData"] as? [String: Any] })
-                        .flatMap({ $0["continuation"] as? String })
-                    {
-                        nextPageToken = contToken
-                    }
+                    if let token = nextContinuationToken(in: r) { shelfTokens.append(token) }
                     walk(r["content"] as Any, depth: depth + 1)
                     return
                 }
                 if let r = dict["horizontalListRenderer"] as? [String: Any] {
-                    // Extract continuation from horizontalListRenderer.continuations if present.
-                    if let contToken = (r["continuations"] as? [[String: Any]])?.first
-                        .flatMap({ $0["nextContinuationData"] as? [String: Any] })
-                        .flatMap({ $0["continuation"] as? String })
-                    {
-                        nextPageToken = contToken
-                    }
+                    if let token = nextContinuationToken(in: r) { shelfTokens.append(token) }
                     walk(r["items"] as Any, depth: depth + 1)
                     return
                 }
@@ -371,7 +358,7 @@ extension InnerTubeAPI {
                         let token = command["token"] as? String
                     {
                         // Continuation token nested inside richItemRenderer
-                        nextPageToken = token
+                        feedToken = token
                     } else {
                         // Unknown richItemRenderer content type — log keys once, then recurse
                         let unknownKeys = content.keys.sorted().joined(separator: ",")
@@ -419,7 +406,7 @@ extension InnerTubeAPI {
                     let command = endpoint["continuationCommand"] as? [String: Any],
                     let token = command["token"] as? String
                 {
-                    nextPageToken = token
+                    feedToken = token
                 } else {
                     for value in dict.values { walk(value, depth: depth + 1) }
                 }
@@ -435,9 +422,14 @@ extension InnerTubeAPI {
         let missDesc = rendererMisses.sorted(by: { $0.key < $1.key }).map { "\($0.key)=\($0.value)" }.joined(
             separator: " ")
         tubeLog.notice(
-            "parseVideoGroup '\(title ?? "nil", privacy: .public)' → \(videos.count, privacy: .public) videos (\(videos.count - shortsCount, privacy: .public) regular, \(shortsCount, privacy: .public) shorts), nextPage=\(nextPageToken != nil ? "yes" : "no", privacy: .public) | hits: \(hitsDesc.isEmpty ? "none" : hitsDesc, privacy: .public) | misses: \(missDesc.isEmpty ? "none" : missDesc, privacy: .public)"
+            "parseVideoGroup '\(title ?? "nil", privacy: .public)' → \(videos.count, privacy: .public) videos (\(videos.count - shortsCount, privacy: .public) regular, \(shortsCount, privacy: .public) shorts), nextPage=\(feedToken != nil ? "yes" : "no", privacy: .public) shelfTokens=\(shelfTokens.count, privacy: .public) | hits: \(hitsDesc.isEmpty ? "none" : hitsDesc, privacy: .public) | misses: \(missDesc.isEmpty ? "none" : missDesc, privacy: .public)"
         )
-        return VideoGroup(title: title, videos: videos, nextPageToken: nextPageToken)
+        return VideoGroup(title: title, videos: videos, nextPageToken: feedToken, shelfTokens: shelfTokens)
+    }
+
+    private func nextContinuationToken(in renderer: [String: Any]) -> String? {
+        let first = (renderer["continuations"] as? [[String: Any]])?.first
+        return (first?["nextContinuationData"] as? [String: Any])?["continuation"] as? String
     }
 
     // MARK: - Shared members-only detection (#63, originally #227 for parseTileRenderer only)
@@ -718,7 +710,8 @@ extension InnerTubeAPI {
                         let text = (lineItem["text"] as? [String: Any]).flatMap { extractText($0) }
                         // Some tile responses encode the line item as a badge instead of text.
                         // Its label is a plain string, which extractText does not handle.
-                        let badgeLabel = ((lineItem["badge"] as? [String: Any])?["metadataBadgeRenderer"]
+                        let badgeLabel =
+                            ((lineItem["badge"] as? [String: Any])?["metadataBadgeRenderer"]
                             as? [String: Any])?["label"] as? String
                         guard let str = text ?? badgeLabel else { continue }
                         if str.lowercased().contains("members only") { return true }

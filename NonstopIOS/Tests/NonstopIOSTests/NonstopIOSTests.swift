@@ -33,6 +33,11 @@ struct VideoModelTests {
         #expect(video.formattedViewCount == "2.0M views")
     }
 
+    @Test func formattedViewCountBillions() {
+        let video = Video(id: "v", title: "T", channelTitle: "C", viewCount: 1_400_000_000)
+        #expect(video.formattedViewCount == "1.4B views")
+    }
+
     @Test func highQualityThumbnailURL() {
         let video = Video(id: "dQw4w9WgXcQ", title: "T", channelTitle: "C")
         #expect(video.highQualityThumbnailURL == URL(string: "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg"))

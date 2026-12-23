@@ -76,15 +76,13 @@ public struct BrowseView: View {
 
     private var content: some View {
         let isShorts = vm.currentSection.type == .shorts
-        let hideShorts = settings.settings.hideShorts
         let axis: Axis.Set = isShorts ? .vertical : .horizontal
 
         // Flatten all video groups into a single ordered list, filtering hidden shorts.
         // Non-Shorts chips show portrait cards in a horizontal shelf; the Shorts chip
         // shows them in a vertical scrolling layout.
-        let allVideos: [Video] = vm.videoGroups
-            .flatMap(\.videos)
-            .filter { !hideShorts || !$0.isShort }
+        let filter = FeedFilter.shortsSetting(settings.settings)
+        let allVideos = vm.videoGroups.flatMap { filter.apply(to: $0.videos) }
 
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
@@ -206,7 +204,10 @@ struct VideoGridSection: View {
     /// SwiftUI to fully recreate the LazyVGrid, preventing hit-test/layout mismatches
     /// after rotation on iPad (GitHub issue #82 — wrong video tapped in landscape).
     @State private var orientationToken = UUID()
+    @State private var deviceIsLandscape = false
     #endif
+
+    private static let loadMoreLeadCount = 4
     #if os(iOS)
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     private var usesCompactWidth: Bool { horizontalSizeClass == .compact }
@@ -225,7 +226,7 @@ struct VideoGridSection: View {
                         .padding(.vertical, AppTheme.Space.s2)
                         .accessibilityIdentifier("video.card.\(video.id)")
                         .onAppear {
-                            if video.id == videos.last?.id { loadMore?() }
+                            if isNearEnd(video) { loadMore?() }
                         }
                     #else
 
@@ -236,7 +237,7 @@ struct VideoGridSection: View {
                         .accessibilityValue(video.isShort ? "short" : "")
                         .onTapGesture { onSelect(video) }
                         .onAppear {
-                            if video.id == videos.last?.id { loadMore?() }
+                            if isNearEnd(video) { loadMore?() }
                         }
                     #endif
                     Divider().overlay(AppTheme.Palette.border).padding(.horizontal, AppTheme.Layout.pageMargin)
@@ -288,7 +289,7 @@ struct VideoGridSection: View {
                         .accessibilityValue(video.isShort ? "short" : "")
                         .onTapGesture { onSelect(video) }
                         .onAppear {
-                            if video.id == videos.last?.id { loadMore?() }
+                            if isNearEnd(video) { loadMore?() }
                         }
                 }
             }
@@ -302,12 +303,26 @@ struct VideoGridSection: View {
             .padding(.vertical, AppTheme.Space.s2)
             #if canImport(UIKit)
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-                orientationToken = UUID()
+                resetGridAfterRotation(to: UIDevice.current.orientation)
             }
             #endif
             #endif
         }
     }
+
+    private func isNearEnd(_ video: Video) -> Bool {
+        videos.suffix(Self.loadMoreLeadCount).contains { $0.id == video.id }
+    }
+
+    #if canImport(UIKit) && !os(tvOS)
+    // Face-up, face-down and same-axis changes also post the notification. A grid reset
+    // for those moves the scroll position while the user holds the device.
+    private func resetGridAfterRotation(to orientation: UIDeviceOrientation) {
+        guard orientation.isValidInterfaceOrientation, orientation.isLandscape != deviceIsLandscape else { return }
+        deviceIsLandscape = orientation.isLandscape
+        orientationToken = UUID()
+    }
+    #endif
 }
 
 // MARK: - VideoRowSection

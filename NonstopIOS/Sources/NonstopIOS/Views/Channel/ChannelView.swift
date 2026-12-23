@@ -15,7 +15,7 @@ private enum ChannelFilter: String, CaseIterable {
 
 public struct ChannelView: View {
     public let channelId: String
-    @State private var vm = ChannelViewModel()
+    @LazyState private var vm = ChannelViewModel()
     @State private var selectedVideo: Video?
     @State private var shortsPresentation: ShortsPresentation?
     @State private var channelDestination: ChannelDestination?
@@ -167,7 +167,7 @@ public struct ChannelView: View {
 
     private var filteredVideos: [Video] {
         switch filter {
-        case .all: return vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
+        case .all: return FeedFilter.shortsSetting(store.settings).apply(to: vm.videos)
         case .shorts: return vm.shorts
         }
     }

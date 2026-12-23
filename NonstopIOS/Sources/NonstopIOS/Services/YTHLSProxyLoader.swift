@@ -10,7 +10,7 @@ import NonstopIOSCore
 import os.log
 
 private let proxyScheme = "ytwebhls"
-private let proxyLog = Logger(subsystem: "com.pehban.nonstop", category: "HLSProxy")
+private let proxyLog = Logger(subsystem: appSubsystem, category: "HLSProxy")
 
 // MARK: - URL scheme helpers
 

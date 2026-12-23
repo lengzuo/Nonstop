@@ -4,7 +4,7 @@ import UIKit
 import NonstopIOSCore
 import OSLog
 
-private let landscapeLog = Logger(subsystem: "com.pehban.nonstop", category: "Orientation")
+private let landscapeLog = Logger(subsystem: appSubsystem, category: "Orientation")
 
 // MARK: - FullScreenPlayerDismissible
 

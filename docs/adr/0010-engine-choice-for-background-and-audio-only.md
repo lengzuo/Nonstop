@@ -14,7 +14,7 @@ ADR-0007 forbids a handoff during playback, so the app needs a rule for which en
 ## Decision
 
 `PlayerEngine.choose` (NonstopIOSCore) picks `.tos` or `.avPlayer` once, when
-`PlayerRouter.open` runs. AVPlayer plays when `backgroundPlaybackEnabled` (default true) or
+`PlayerRouter.open` runs. AVPlayer plays when `backgroundPlaybackEnabled` (default false, see ADR-0011) or
 `audioOnlyMode` is on, or when TOS hit a fatal embed error. Otherwise TOS plays. The router
 reopens a video in TOS when AVPlayer fails, or has no ready item within
 `PlaybackTuning.avPlayerStartBudget` (10 s), before any item of that load became ready. It

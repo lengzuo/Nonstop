@@ -78,7 +78,7 @@ final class HomeInteractionsUITests: XCTestCase {
         }
         bar.tap()
         bar.typeText(query)
-        app.keyboards.buttons["search"].firstMatch.tap()
+        bar.typeText("\n")
     }
 
     // MARK: - WatchLater helpers

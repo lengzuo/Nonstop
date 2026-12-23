@@ -24,7 +24,6 @@ opt_in_rules:
   - empty_string
   - first_where
   - contains_over_first_not_nil
-  - unused_private_declaration
   - unhandled_throwing_task
   - async_without_await
   - fatal_error_message
@@ -84,4 +83,70 @@ custom_rules:
     name: "Text(verbatim:) without justification"
     regex: 'Text\(verbatim:(?!.*//\s*verbatim:)'
     message: "Add `// verbatim: <reason>` or use a localized key"
+    severity: warning
+  view_model_in_state:
+    name: "View model built on each view update"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    regex: '@State\b[^\n]*=\s*\w*ViewModel\(|State\(initialValue:\s*\w*ViewModel\('
+    excluded_match_kinds: [comment, doccomment, comment.mark]
+    message: "Use @LazyState, which builds the view model once (Views/LazyState.swift)"
+    severity: warning
+  notification_sequence_in_view_model:
+    name: "Notification loop that keeps a view model alive"
+    included: "NonstopIOS/Sources/.*ViewModel.*\\.swift"
+    regex: '\.notifications\(\s*named:(?![^)]*object:)'
+    message: "Use NotificationObservers, which stops when the view model is released (NotificationObservers.swift)"
+    severity: warning
+  formatter_or_regex_outside_shared_parsers:
+    name: "Formatter or regular expression built outside SharedParsers"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    excluded: ".*/SharedParsers\\.swift"
+    regex: '\b(DateFormatter|ISO8601DateFormatter|RelativeDateTimeFormatter|DateComponentsFormatter|NumberFormatter|NSRegularExpression|NSDataDetector)\(|\.regularExpression\b'
+    excluded_match_kinds: [comment, doccomment, comment.mark]
+    message: "Keep a TextPattern in a static let, or use Date.formatted (SharedParsers.swift)"
+    severity: warning
+  throwaway_url_session:
+    name: "URLSession made for one request"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    regex: 'URLSession\(configuration:[^)\n]*\)\s*\.|^[ \t]+(let|var) \w+ = URLSession\(configuration:'
+    message: "Use a shared session, for example URLSession.mediaProbe (BrowserUserAgent.swift)"
+    severity: warning
+  literal_log_subsystem:
+    name: "Literal log subsystem"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    regex: 'Logger\(\s*subsystem:\s*"'
+    message: "Use appSubsystem (AppSubsystem.swift)"
+    severity: warning
+  literal_browser_user_agent:
+    name: "Literal browser user agent"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    excluded: ".*/(BrowserUserAgent|InnerTubeClients)\\.swift"
+    regex: '"Mozilla/5\.0'
+    message: "Use BrowserUserAgent or InnerTubeClients"
+    severity: warning
+  raw_darwin_notification:
+    name: "Raw Darwin notification"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    excluded: ".*/DarwinSignal\\.swift"
+    regex: 'CFNotificationCenterPostNotification'
+    message: "Use DarwinSignal.post (DarwinSignal.swift)"
+    severity: warning
+  hand_built_sign_in_header:
+    name: "Sign-in token added outside the API and account code"
+    included: "NonstopIOS/Sources/.*\\.swift"
+    excluded: ".*/(InnerTubeAPI|AuthService)[^/]*\\.swift"
+    regex: '"Bearer \\\('
+    message: "Send the request through InnerTubeAPI, so that the token goes only to YouTube's API"
+    severity: warning
+  prefetch_in_list_view:
+    name: "Prefetch without a limit in a list"
+    included: "NonstopIOS/Sources/NonstopIOS/Views/(Browse|Common|Home|Search|Channel)/.*\\.swift"
+    regex: 'VideoPreloadCache\.shared\.prefetch\(|BotGuardWebViewRunner\.shared\.prepare\('
+    message: "Use prefetchWhileVisible, which loads at most 4 cards at a time (VisiblePrefetchSlots.swift)"
+    severity: warning
+  hide_setting_filter_in_view:
+    name: "Hide setting applied by hand"
+    included: "NonstopIOS/Sources/NonstopIOS/Views/.*\\.swift"
+    regex: '\.filter\s*\{[^}\n]*(hide(Shorts|LiveShorts|VideoPremieres|WatchedVideos|MostRelevantSection)|applyHide)'
+    message: "Use FeedFilter (FeedFilter.swift)"
     severity: warning

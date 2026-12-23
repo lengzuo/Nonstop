@@ -54,12 +54,7 @@ extension PlayerView {
         VStack(spacing: 0) {
             transcriptHeader
             Divider().ignoresSafeArea(edges: .horizontal)
-            TranscriptView(
-                cues: vm.captionsManager.transcriptCues,
-                currentTime: vm.currentTime,
-                isLoading: isTranscriptLoading,
-                onSeek: { vm.seek(to: $0) }
-            )
+            PlayerTranscript(vm: vm, isLoading: isTranscriptLoading)
         }
         .background(AppTheme.Palette.surface.ignoresSafeArea())
         .tint(AppTheme.Palette.accent)
@@ -103,6 +98,20 @@ extension PlayerView {
         .padding(.leading, AppTheme.Space.s4)
         .padding(.trailing, AppTheme.Space.s2)
         .padding(.vertical, AppTheme.Space.s1)
+    }
+}
+
+private struct PlayerTranscript: View {
+    let vm: PlaybackViewModel
+    let isLoading: Bool
+
+    var body: some View {
+        TranscriptView(
+            cues: vm.captionsManager.transcriptCues,
+            currentTime: vm.currentTime,
+            isLoading: isLoading,
+            onSeek: { vm.seek(to: $0) }
+        )
     }
 }
 #endif

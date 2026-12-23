@@ -85,32 +85,16 @@ tubeLog.notice("parseVideoGroup '...' → N videos (M regular, K shorts), nextPa
 
 ## Home Feed Architecture
 
-### HomeViewModel (`Sources/NonstopIOS/ViewModels/HomeViewModel.swift`)
-Fetches **two shelves in parallel**:
-```swift
-public static let shelfSections: [BrowseSection] = [
-    BrowseSection(id: "home", title: "Recommended", type: .home),
-    BrowseSection(id: "subscriptions", title: "Subscriptions", type: .subscriptions),
-]
-```
+### HomeViewModel (`NonstopIOS/Sources/NonstopIOSCore/HomeViewModel.swift`)
+The Home chip shows **one feed**. `fetchFirstPage` tries the sources in this order and keeps the first one that has a video for the grid:
 
-**Load Flow**:
-1. `load()` → clears state, sets `isRefreshing = true`
-2. Uses `withTaskGroup` to fetch both sections in parallel
-3. Calls `fetchVideos(type:api:)` for each section
-4. For `.home`: calls `api.fetchHomeRows()` → gets [VideoGroup] of shelves
-5. For `.subscriptions`: calls `api.fetchSubscriptions()` → gets single VideoGroup
+1. `.subscriptions`: `api.fetchSubscriptions()`. Signed out, the locally followed channels (`LocalSubscriptionFeedService`) and no other source.
+2. `.recommended`: `api.fetchHome()`.
+3. `.popular`: `api.search(query: "popular")`.
 
-**State**:
-```swift
-public struct SectionState {
-    public let section: BrowseSection
-    public var videos: [Video] = []       // Flattened videos from all shelves
-    public var isLoading: Bool
-    public var isLoadingMore: Bool
-    public var nextPageToken: String?
-}
-```
+`source` records the choice. When the source is not `.subscriptions`, `showsSubscribeHint` is true and the view shows "Subscribe to channels to fill Home".
+
+**State**: `videos` (the feed in server order), `source`, `isLoading`, `isLoadingMore`, `hasMorePages`, `didFailLoadingMore`, and `shortsVideos` (a `#shorts` search for the Shorts row).
 
 ### BrowseViewModel (`Sources/NonstopIOS/ViewModels/BrowseViewModel.swift`)
 Full-page feed driver (mirrors Android BrowseFragment).
@@ -218,10 +202,17 @@ let gridVideos = vm.videoGroups
 - No automatic "Shorts shelf" created from mixed content
 
 ## Continuation & Pagination
-- Each VideoGroup can have `nextPageToken` for pagination
-- HomeViewModel stores `nextPageToken` per section for infinite scroll
-- `loadMore()` fetches next page using `fetchHomeRows(continuationToken:)`
-- Deduplicates based on video ID to avoid duplicates
+A TVHTML5 feed response has two types of token (`parseVideoGroup`):
+
+- **Feed token** (`sectionListRenderer.continuations`, `sectionListContinuation.continuations`): gives the next page of the feed. It is `VideoGroup.nextPageToken`.
+- **Shelf token** (`horizontalListRenderer.continuations`): gives more items of one shelf only (`horizontalListContinuation`), and no feed token. It is in `VideoGroup.shelfTokens`.
+
+`FeedPager` chooses the token for each "load more": the feed token while the feed has one, then the shelf tokens one at a time. The Home chip and the Recommended chip use it.
+
+- One scroll to the end sends one request. If the page adds no card to the grid, `HomeViewModel` asks for the next page, at most `maxPagesPerScroll` times.
+- A failed request keeps its token. The footer shows "Could not load more videos" with "Try again".
+- The Shorts row pages its search only. It does not use the pages of the video grid.
+- New videos are appended and deduplicated by video ID. The feed is never sorted again.
 
 ## Architecture Summary
 ```
@@ -235,10 +226,11 @@ API Layer (InnerTubeAPI)
    └─ parseTileRenderer()             → isShort: "TILE_STYLE_YTLR_SHORTS"
 
 ViewModel Layer
-├─ HomeViewModel                       {loads 2 shelves: Recommended + Subscriptions}
-│  └─ fetchVideos(type:api:)
-│     ├─ home: api.fetchHomeRows()
-│     └─ subscriptions: api.fetchSubscriptions()
+├─ HomeViewModel                       {one feed: subscriptions → recommended → popular}
+│  └─ fetchPage(of:token:api:)
+│     ├─ subscriptions: api.fetchSubscriptions()
+│     ├─ recommended: api.fetchHome()
+│     └─ popular: api.search(query: "popular")
 └─ BrowseViewModel                     {loads full page for any section}
    └─ fetchSection()
       ├─ home: api.fetchHomeRows()

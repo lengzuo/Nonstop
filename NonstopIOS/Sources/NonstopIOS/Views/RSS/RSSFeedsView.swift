@@ -8,7 +8,7 @@ import SwiftUI
 
 struct RSSFeedsView: View {
     @Environment(SettingsStore.self) private var store
-    @State private var vm = RSSFeedsViewModel()
+    @LazyState private var vm = RSSFeedsViewModel()
     @State private var showAddFeed = false
     @State private var showManageFeeds = false
 
@@ -104,13 +104,7 @@ struct RSSFeedsView: View {
     // MARK: - Video List
 
     private var videoList: some View {
-        let hideShorts = store.settings.hideShorts
-        let hideLiveShorts = store.settings.hideLiveShorts
-        let hideVideoPremieres = store.settings.hideVideoPremieres
-        let displayVideos = vm.videos
-            .filter { !hideShorts || !$0.isShort }
-            .filter { !hideLiveShorts || !($0.isLive && $0.isShort) }
-            .filter { !hideVideoPremieres || !$0.isUpcoming }
+        let displayVideos = FeedFilter.searchResults(store.settings).apply(to: vm.videos)
         return ScrollView {
             VideoGridSection(
                 videos: displayVideos,

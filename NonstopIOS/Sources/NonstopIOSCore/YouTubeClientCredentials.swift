@@ -75,7 +75,7 @@ public actor YouTubeClientCredentialsFetcher {
         guard let url = URL(string: "https://www.youtube.com/tv") else { return nil }
         var request = URLRequest(url: url)
         request.setValue(
-            "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36",
+            BrowserUserAgent.tizenTV,
             forHTTPHeaderField: "User-Agent"
         )
         guard let html = await fetchText(request: request) else {
@@ -86,19 +86,10 @@ public actor YouTubeClientCredentialsFetcher {
 
         // Android AppInfo.java pattern: id="base-js" src="(path)"
         // The src is a /m=base kabuki URL, NOT a /base.js file path.
-        let pattern = #"id="base-js" src="([^"]+)""#
-        guard let match = html.range(of: pattern, options: .regularExpression),
-            let srcRange = html[match].range(of: #"src="([^"]+)""#, options: .regularExpression)
-        else {
+        guard let urlValue = Self.baseScriptPath.firstCapture(in: html) else {
             credLog.error("❌ base-js src URL not found in HTML")
             return nil
         }
-        // Extract just the URL value from src="..."
-        let srcFragment = String(html[match][srcRange])
-        let urlValue =
-            srcFragment
-            .replacingOccurrences(of: "src=\"", with: "")
-            .replacingOccurrences(of: "\"", with: "")
         guard let baseURL = URL(string: "https://www.youtube.com" + urlValue) else {
             credLog.error("❌ Could not construct base-js URL from: \(urlValue, privacy: .public)")
             return nil
@@ -108,17 +99,11 @@ public actor YouTubeClientCredentialsFetcher {
     }
 
     private func extractCredentials(from js: String) -> YouTubeClientCredentials? {
-        // Mirrors Android ClientData.java regex patterns:
-        //   clientId:"([-\w]+\.apps\.googleusercontent\.com)",\n?[$\w]+:"\w+"
-        //   clientId:"[-\w]+\.apps\.googleusercontent\.com",\n?[$\w]+:"(\w+)"
-        let clientIdPattern = #"clientId:"([-\w]+\.apps\.googleusercontent\.com)""#
-        let clientSecPattern = #"clientId:"[-\w]+\.apps\.googleusercontent\.com",\n?[$\w]+:"(\w+)""#
-
-        guard let clientId = firstCapture(in: js, pattern: clientIdPattern) else {
+        guard let clientId = Self.clientID.firstCapture(in: js) else {
             credLog.error("❌ clientId pattern not matched in base.js (\(js.count, privacy: .public) chars)")
             return nil
         }
-        guard let secret = firstCapture(in: js, pattern: clientSecPattern) else {
+        guard let secret = Self.clientSecret.firstCapture(in: js) else {
             credLog.error("❌ clientSecret pattern not matched (clientId was \(clientId, privacy: .public))")
             return nil
         }
@@ -144,12 +129,9 @@ public actor YouTubeClientCredentialsFetcher {
         return String(data: data, encoding: .utf8)
     }
 
-    private func firstCapture(in text: String, pattern: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-            match.numberOfRanges > 1,
-            let range = Range(match.range(at: 1), in: text)
-        else { return nil }
-        return String(text[range])
-    }
+    // Same patterns as Android's AppInfo.java and ClientData.java.
+    private static let baseScriptPath = TextPattern(#"id="base-js" src="([^"]+)""#)
+    private static let clientID = TextPattern(#"clientId:"([-\w]+\.apps\.googleusercontent\.com)""#)
+    private static let clientSecret = TextPattern(
+        #"clientId:"[-\w]+\.apps\.googleusercontent\.com",\n?[$\w]+:"(\w+)""#)
 }
