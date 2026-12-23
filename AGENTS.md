@@ -71,6 +71,6 @@ SwiftLint custom rules are in `.swiftlint.yml`. The message of each rule names t
 - This file must stay at 200 lines or less.
 - Hooks in `.claude/settings.json` block edits to `project.pbxproj` and format Swift files after each edit.
 - `.claude/rules/swift.md` copies the rules of this file for Swift files. Update both together.
-- If the skills are installed: use `superpowers:brainstorming` before new features and `superpowers:writing-plans` before multi-step work; plans go to docs/superpowers/plans/.
+- `.claude/skills/verify/` starts the iOS app in the simulator, runs UI test journeys and saves proof. Use it to prove a change; keep its feature map (`features/`) current.
 - If installed: for concurrency questions load the `swift-concurrency` skill; for architecture work load `improve-codebase-architecture`.
 - Machine-specific settings go in environment variables, not in this file: `NONSTOP_SIM`, `NONSTOP_TV_SIM`, `NONSTOP_DERIVED_DATA` (see the `justfile`).
