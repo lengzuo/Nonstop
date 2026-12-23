@@ -9,7 +9,7 @@ import os
 import UIKit
 #endif
 
-private let tosLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayer")
+private let tosLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 
 // MARK: - YTPlayerState
 
@@ -565,11 +565,7 @@ final class TOSPlayerViewModel: NSObject {
             // that the OS-level "stop everything" pause actually completed when the
             // player is dismissed, instead of guessing a sleep duration. Mirrors the
             // .loadstarted/.navfinished/.ready/.sponsorskip notifications above.
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.tosplayer.pausedAllMedia" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("tosplayer.pausedAllMedia")
         }
         // Diagnostic-only (kept for ongoing monitoring — see eval()'s comment): proves
         // empirically, on every pause() call, that the main-frame query keeps finding
@@ -739,11 +735,7 @@ final class TOSPlayerViewModel: NSObject {
         ]
         let embedURL = comps.url!
         tosLog.notice("[loadEmbed] loading \(embedURL)")
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.pehban.nonstop.tosplayer.loadstarted" as CFString),
-            nil, nil, true
-        )
+        DarwinSignal.post("tosplayer.loadstarted")
         // Wrap the embed URL in a minimal HTML page so YouTube's JS sees
         // window.parent !== window (iframe context). Loading the embed URL
         // directly as the top-level document makes window.parent === window,
@@ -1089,11 +1081,7 @@ private final class TOSNavigationDelegate: NSObject, WKNavigationDelegate, WKUID
         // the YouTube iframe) have loaded, but with iframe wrapping the iframe often
         // finishes after an error fires and the navigation is cancelled. didCommit
         // fires as soon as the main document is ready — reliable for the test gate.
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.pehban.nonstop.tosplayer.navfinished" as CFString),
-            nil, nil, true
-        )
+        DarwinSignal.post("tosplayer.navfinished")
         tosLog.notice("[nav] navigation committed (navfinished posted)")
     }
 

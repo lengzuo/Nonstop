@@ -1349,6 +1349,7 @@ extension PlaybackViewModel {
         // injecting a TV Bearer token causes CDN to hold the connection and reject it.
         var assetHeaders: [String: String] = ["User-Agent": ua]
         if videoRqh && isTVAuthBearer, let token = currentAuthToken {
+            // swiftlint:disable:next hand_built_sign_in_header - the CDN checks the token of rqh=1 streams
             assetHeaders["Authorization"] = "Bearer \(token)"
             playerLog.notice("[\(label)/adaptive] injecting Bearer auth into CDN headers for TVAuth rqh=1")
         }

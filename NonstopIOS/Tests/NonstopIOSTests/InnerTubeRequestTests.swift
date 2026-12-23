@@ -113,7 +113,8 @@ struct InnerTubeRequestTests {
             try await sent(token: "t", visitorData: "v") { _ = try await $0.postAndroidVR(body: [:]) }
                 == Sent(
                     url: Self.web + "player?" + Self.androidVRKey + "&prettyPrint=false",
-                    headers: headers(VR.nameID, VR.version, userAgent: VR.userAgent, origin: true, visitor)))
+                    headers: headers(Oculus.nameID, Oculus.version, userAgent: Oculus.userAgent, origin: true, visitor))
+        )
         #expect(
             try await sent(token: "t", visitorData: "v") { _ = try await $0.postVisionOS(body: [:]) }
                 == Sent(

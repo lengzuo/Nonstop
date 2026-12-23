@@ -6,7 +6,7 @@ import WebKit
 import os
 import NonstopIOSCore
 
-private let shortsLog = Logger(subsystem: "com.pehban.nonstop", category: "ShortsPlayer")
+private let shortsLog = Logger(subsystem: appSubsystem, category: "ShortsPlayer")
 
 /// State owner for the iOS Shorts TOS-embed player — replaces the AVPlayer-based
 /// `PlaybackViewModel` for the Shorts pipeline (see
@@ -84,6 +84,7 @@ final class ShortsEmbedPlayerViewModel: NSObject {
     var currentToastSegment: SponsorSegment? = nil
     /// Guards against re-triggering a skip within the same segment.
     var activeSkipEnd: Double? = nil
+    var manuallySkippedSegment: SponsorSegment? = nil
     /// Bridges an auto-skip's "before" log line to its "after" line — see
     /// `PendingSkipLog` in TOSPlayerViewModel+SponsorBlock.swift (reused as-is).
     var pendingSkipLog: PendingSkipLog? = nil
@@ -269,15 +270,12 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         sponsorSegments = []
         currentToastSegment = nil
         activeSkipEnd = nil
+        manuallySkippedSegment = nil
         pendingSkipLog = nil
         lastLoggedToastSegment = nil
         lastLoggedNearEndSegment = nil
 
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.pehban.nonstop.shortsplayer.loadstarted" as CFString),
-            nil, nil, true
-        )
+        DarwinSignal.post("shortsplayer.loadstarted")
 
         if hasStarted {
             swapEmbed(to: video.id)
@@ -333,11 +331,7 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         isStandby = false
         hasReceivedFirstTick = false
         play()
-        CFNotificationCenterPostNotification(
-            CFNotificationCenterGetDarwinNotifyCenter(),
-            CFNotificationName("com.pehban.nonstop.shortsplayer.ready" as CFString),
-            nil, nil, true
-        )
+        DarwinSignal.post("shortsplayer.ready")
     }
 
     /// First-ever load for this session — loads the HTML wrapper page via
@@ -466,11 +460,7 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         pauseAllMediaTask = Task { [weak self] in
             guard let self else { return }
             await self.webView.pauseAllMediaPlayback()
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsplayer.pausedAllMedia" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsplayer.pausedAllMedia")
         }
         eval(
             "pause",

@@ -5,7 +5,7 @@ import NonstopIOSCore
 import UniformTypeIdentifiers
 import os
 
-private let spotlightLog = Logger(subsystem: "com.pehban.nonstop", category: "Spotlight")
+private let spotlightLog = Logger(subsystem: appSubsystem, category: "Spotlight")
 
 // MARK: - SpotlightIndexer
 //

@@ -8,7 +8,7 @@ import Testing
 struct ViewModelReleaseTests {
 
     @Test("A released view model leaves no observer behind")
-    func releasedOwnerStopsItsObservers() async {
+    func releasedOwnerStopsItsObservers() {
         let name = Notification.Name("test.release.\(UUID().uuidString)")
         let center = NotificationCenter()
         var received = 0

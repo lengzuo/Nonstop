@@ -1,8 +1,8 @@
-import OSLog
 import NonstopIOSCore
+import OSLog
 import SwiftUI
 
-private let rootLog = Logger(subsystem: "com.pehban.nonstop", category: "RootView")
+private let rootLog = Logger(subsystem: appSubsystem, category: "RootView")
 
 // MARK: - RootView
 //

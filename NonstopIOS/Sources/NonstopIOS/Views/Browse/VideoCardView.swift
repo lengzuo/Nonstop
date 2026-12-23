@@ -2,8 +2,8 @@ import NonstopIOSCore
 import SwiftUI
 import os
 
-private let focusLog = Logger(subsystem: "com.nonstop", category: "focus")
-private let feedLog = Logger(subsystem: "com.nonstop", category: "feed")
+private let focusLog = Logger(subsystem: appSubsystem, category: "focus")
+private let feedLog = Logger(subsystem: appSubsystem, category: "feed")
 
 // MARK: - Notification names
 
@@ -109,6 +109,7 @@ public struct VideoCardView: View {
         #if os(macOS)
         .task(id: video.id) {
             // BotGuard sets the SOCS cookie that the extractor needs, so it must finish first.
+            // swiftlint:disable:next prefetch_in_list_view - macOS only, and activePreWarmLoops sets the limit below
             await BotGuardWebViewRunner.shared.prepare()
             if !video.isShort
                 && YouTubeWebViewHLSExtractor.activePreWarmLoops < YouTubeWebViewHLSExtractor.maxPreWarmLoops
@@ -134,11 +135,7 @@ public struct VideoCardView: View {
                         }
                         YouTubeWebViewHLSExtractor.isPreWarming = false
                     }
-                    CFNotificationCenterPostNotification(
-                        CFNotificationCenterGetDarwinNotifyCenter(),
-                        CFNotificationName("com.pehban.nonstop.player.prewarm.done.\(videoId)" as CFString),
-                        nil, nil, true
-                    )
+                    DarwinSignal.post("player.prewarm.done.\(videoId)")
                     do {
                         try await Task.sleep(nanoseconds: 30_000_000_000)
                     } catch {

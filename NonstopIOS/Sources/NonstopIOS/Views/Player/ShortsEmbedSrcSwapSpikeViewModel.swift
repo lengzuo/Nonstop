@@ -1,19 +1,20 @@
 #if !os(tvOS)
+import NonstopIOSCore
 import Foundation
 import CoreFoundation
 import WebKit
 import os
 
-private let spikeLog = Logger(subsystem: "com.pehban.nonstop", category: "ShortsSpike")
+private let spikeLog = Logger(subsystem: appSubsystem, category: "ShortsSpike")
 
-/// Standalone spike (Task 1 of `docs/superpowers/plans/2026-06-12-tos-player-shorts-implementation-plan.md`)
+/// Standalone spike (Task 1 of `docs/plans/2026-06-12-tos-player-shorts-implementation-plan.md`)
 /// — validates that swapping a cross-origin YouTube embed iframe's `src` via `eval()`
 /// repeatedly: (a) actually navigates the iframe, (b) re-triggers the injected
 /// `forMainFrameOnly: false` user scripts for the new frame, and (c) produces a fresh
 /// "ready"/"tick" message sequence — without leaking memory or accumulating stale JS
 /// state/timers from the previous video.
 ///
-/// See `docs/superpowers/specs/2026-06-11-tos-player-shorts-design.md`, "Critical
+/// See `docs/specs/2026-06-11-tos-player-shorts-design.md`, "Critical
 /// pre-work". This view model owns ONE persistent `WKWebView` and swaps the
 /// `<iframe id="yt">`'s `src` across `testVideoIds` on each `swapToNextVideo()` call
 /// (driven by `ShortsEmbedSrcSwapSpikeView`'s "Swap" button / the UI test).
@@ -163,11 +164,7 @@ final class ShortsEmbedSrcSwapSpikeViewModel: NSObject {
             ticksSinceLastReady = 0
             let windowIndex = readyDurations.count - 1
             spikeLog.notice("[spike] ready #\(windowIndex) duration=\(duration, format: .fixed(precision: 1))s")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsspike.ready" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsspike.ready")
             Task { [weak self] in
                 try? await Task.sleep(nanoseconds: Self.tickWindowNanoseconds)
                 await MainActor.run {
@@ -177,11 +174,7 @@ final class ShortsEmbedSrcSwapSpikeViewModel: NSObject {
                     }
                     self.tickCountsSinceReady[windowIndex] = self.ticksSinceLastReady
                     spikeLog.notice("[spike] window #\(windowIndex) closed — ticks=\(self.ticksSinceLastReady)")
-                    CFNotificationCenterPostNotification(
-                        CFNotificationCenterGetDarwinNotifyCenter(),
-                        CFNotificationName("com.pehban.nonstop.shortsspike.windowclosed" as CFString),
-                        nil, nil, true
-                    )
+                    DarwinSignal.post("shortsspike.windowclosed")
                 }
             }
 
@@ -192,11 +185,7 @@ final class ShortsEmbedSrcSwapSpikeViewModel: NSObject {
             errorCount += 1
             let code = (json["code"] as? Int) ?? -1
             spikeLog.notice("[spike] ❌ error code=\(code)")
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.shortsspike.error" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("shortsspike.error")
 
         default:
             break

@@ -6,7 +6,7 @@ import os
 import UIKit
 #endif
 
-private let shortsLog = Logger(subsystem: "com.pehban.nonstop", category: "ShortsPlayer")
+private let shortsLog = Logger(subsystem: appSubsystem, category: "ShortsPlayer")
 
 extension ShortsPlayerView {
 

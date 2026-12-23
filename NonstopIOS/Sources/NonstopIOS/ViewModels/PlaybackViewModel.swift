@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
-import Observation
 import NonstopIOSCore
+import Observation
 import os
 
 #if canImport(UIKit)
@@ -67,11 +67,7 @@ public final class PlaybackViewModel {
             // this within ~1 ms when readyToPlay fires, bypassing XCTest's ~1.2 s UIKit
             // modal accessibility-settle delay so hot cycles measure ~0.84 s (readyToPlay
             // time) instead of ~1.6 s (accessibility overhead).
-            CFNotificationCenterPostNotification(
-                CFNotificationCenterGetDarwinNotifyCenter(),
-                CFNotificationName("com.pehban.nonstop.player.ready" as CFString),
-                nil, nil, true
-            )
+            DarwinSignal.post("player.ready")
             checkWrongVideoOnFirstPlay()
         }
     }

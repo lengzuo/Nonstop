@@ -8,7 +8,7 @@ import UIKit
 import AVFoundation
 #endif
 
-private let tosViewLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlayer")
+private let tosViewLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 
 // MARK: - TOSPlayerView
 //
