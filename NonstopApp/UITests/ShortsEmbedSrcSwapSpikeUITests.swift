@@ -30,10 +30,10 @@ import XCTest
 
 // MARK: - ShortsEmbedSrcSwapSpikeUITests
 //
-// Task 1 of docs/superpowers/plans/2026-06-12-tos-player-shorts-implementation-plan.md.
+// Task 1 of docs/plans/2026-06-12-tos-player-shorts-implementation-plan.md.
 // GATES Tasks 2-10: if this test fails, STOP and revisit the architecture (e.g. the
 // multi-WKWebView preload-pool approach in
-// docs/superpowers/specs/2026-06-11-tos-player-shorts-design.md) before continuing.
+// docs/specs/2026-06-11-tos-player-shorts-design.md) before continuing.
 //
 // Verifies, across 3 iframe-src swaps (4 videos total):
 //   1. freshReady     — each swap produces a new "ready" with a duration >0 and

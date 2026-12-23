@@ -44,7 +44,7 @@ import XCTest
 //
 // End-to-end regression test for the TOS-embed Shorts pipeline
 // (ShortsEmbedPlayerViewModel, Task 9 of
-// docs/superpowers/plans/2026-06-12-tos-player-shorts-implementation-plan.md).
+// docs/plans/2026-06-12-tos-player-shorts-implementation-plan.md).
 //
 // Swipes through 3 Shorts in the production UI and confirms that EACH Short's
 // iframe-src swap produces a fresh "ready"/"tick"/"stateChange" via the
