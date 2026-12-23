@@ -20,7 +20,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 
 ## Architecture in brief
 - App targets depend on the package; `NonstopIOS` depends on `NonstopIOSCore`; never the reverse.
-- `PlayerRouter.open` is the one playback entry. `PlayerEngine.choose` picks the AVPlayer path (`PlaybackViewModel.load` → `exhaustiveRetry` cascade) or the TOS player (WKWebView IFrame). With default settings iOS uses AVPlayer, because `backgroundPlaybackEnabled` is on. iOS uses the TOS player only when background playback and audio-only mode are off (ADR-0010), or when AVPlayer fails for that video.
+- `PlayerRouter.open` is the one playback entry. `PlayerEngine.choose` picks the AVPlayer path (`PlaybackViewModel.load` → `exhaustiveRetry` cascade) or the TOS player (WKWebView IFrame). With default settings iOS uses the TOS player. iOS uses AVPlayer only when background playback or audio-only mode is on (ADR-0010), or when TOS fails for that video. Do not turn `backgroundPlaybackEnabled` on by default (ADR-0011).
 - AVPlayer, TOS and Shorts embed players each wire watch history and Now Playing separately. A change to one usually needs the same change in the others. TOS and Shorts share SponsorBlock in `EmbedSponsorBlockPlayer`; AVPlayer uses `SponsorBlockSkipManager`.
 - Share Extension, Siri Shortcuts, Safari Extension and the URL scheme all set `browseViewModel.deepLinkedVideo`. The Safari Extension re-implements `YouTubeLinkHandler.videoID` in JavaScript; keep both in sync.
 

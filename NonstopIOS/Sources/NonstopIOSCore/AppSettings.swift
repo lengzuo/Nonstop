@@ -196,15 +196,15 @@ public struct AppSettings: Codable {
     /// Increment when a breaking schema change requires a migration step.
     public var settingsVersion: Int
 
-    /// Version 2 turned background playback on by default (ADR-0010).
-    public static let currentSettingsVersion = 2
+    /// Version 2 turned background playback on by default. Version 3 turned it off (ADR-0011).
+    public static let currentSettingsVersion = 3
 
     /// Applies the one-time steps for stores written by an older schema version.
-    /// Before version 2 the default of `backgroundPlaybackEnabled` was false, so the step
-    /// turns it on once; a choice the user makes after the migration is kept.
+    /// Version 2 stored `backgroundPlaybackEnabled` as true without a user choice, so the step
+    /// turns it off once; a choice the user makes after the migration is kept.
     public func migrated() -> AppSettings {
         var result = self
-        if result.settingsVersion < 2 { result.backgroundPlaybackEnabled = true }
+        if result.settingsVersion < 3 { result.backgroundPlaybackEnabled = false }
         result.settingsVersion = max(result.settingsVersion, Self.currentSettingsVersion)
         return result
     }
@@ -288,7 +288,7 @@ public struct AppSettings: Codable {
         playbackSpeed = 1.0
         autoplayEnabled = true
         subtitlesLanguage = nil
-        backgroundPlaybackEnabled = true
+        backgroundPlaybackEnabled = false
         landscapeAlwaysPlay = false
         pipEnabled = true
         miniPlayerEnabled = true
