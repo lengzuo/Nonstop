@@ -60,7 +60,7 @@ public final class HomeViewModel {
     private var loadMoreTask: Task<Void, Never>?
     private static let maxPagesPerScroll = 5
     private static let popularQuery = "popular"
-    private var hideObserverTasks: [Task<Void, Never>] = []
+    private let observers = NotificationObservers()
     /// Tracks whether a non-nil auth token has been set. Used to distinguish a
     /// sign-in event (nil → non-nil) from a token refresh (non-nil → new non-nil)
     /// so that token refreshes during video playback do not trigger a feed reload.
@@ -73,33 +73,18 @@ public final class HomeViewModel {
         self.api = api
         self.localSubscriptions =
             localSubscriptions ?? { await LocalSubscriptionFeedService.shared.fetchFeed(api: api) }
-        observeFeedHideNotifications()
+        observeNotifications()
     }
 
     // MARK: - Feed hide handling
 
-    private func observeFeedHideNotifications() {
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.removeVideo(id: videoId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
-                    self.removeChannel(id: channelId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .activeChannelDidChange) {
-                    guard let self, self.hasAuthToken else { continue }
-                    self.load()
-                }
-            })
+    private func observeNotifications() {
+        observers.onHideVideo { [weak self] in self?.removeVideo(id: $0) }
+        observers.onHideChannel { [weak self] in self?.removeChannel(id: $0) }
+        observers.onActiveChannelChange { [weak self] in
+            guard let self, self.hasAuthToken else { return }
+            self.load()
+        }
     }
 
     public func removeVideo(id: String) {
@@ -118,7 +103,6 @@ public final class HomeViewModel {
         loadTask?.cancel()
         shortsPreloadTask?.cancel()
         cancelPaging()
-        hideObserverTasks.forEach { $0.cancel() }
     }
 
     // MARK: - Public API

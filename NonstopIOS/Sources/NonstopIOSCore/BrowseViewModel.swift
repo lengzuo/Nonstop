@@ -78,7 +78,7 @@ public final class BrowseViewModel {
     /// Used to select between the authenticated YouTube endpoints and the local RSS feed path.
     private var hasAuthToken: Bool = false
     private var settingsProvider: (any BrowseSettingsProviding)?
-    private var hideObserverTasks: [Task<Void, Never>] = []
+    private let observers = NotificationObservers()
 
     public init(
         api: any InnerTubeAPIProtocol = InnerTubeAPI(), initialSection: BrowseSection? = nil,
@@ -95,40 +95,19 @@ public final class BrowseViewModel {
             }
             currentSection = initial
         }
-        observeFeedHideNotifications()
+        observeNotifications()
     }
 
     // MARK: - Feed hide handling
 
-    private func observeFeedHideNotifications() {
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideVideoFromFeed) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.removeVideo(id: videoId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .watchLaterDidChange) {
-                    guard let self, let videoId = note.userInfo?["videoId"] as? String else { continue }
-                    self.applyWatchLaterChange(videoId: videoId, added: note.userInfo?["added"] as? Bool ?? false)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await note in NotificationCenter.default.notifications(named: .hideChannelFromFeed) {
-                    guard let self, let channelId = note.userInfo?["channelId"] as? String else { continue }
-                    self.removeChannel(id: channelId)
-                }
-            })
-        hideObserverTasks.append(
-            Task { [weak self] in
-                for await _ in NotificationCenter.default.notifications(named: .activeChannelDidChange) {
-                    guard let self, self.hasAuthToken else { continue }
-                    self.loadContent(refresh: true, source: "channelSwitch")
-                }
-            })
+    private func observeNotifications() {
+        observers.onHideVideo { [weak self] in self?.removeVideo(id: $0) }
+        observers.onHideChannel { [weak self] in self?.removeChannel(id: $0) }
+        observers.onWatchLaterChange { [weak self] in self?.applyWatchLaterChange(videoId: $0, added: $1) }
+        observers.onActiveChannelChange { [weak self] in
+            guard let self, self.hasAuthToken else { return }
+            self.loadContent(refresh: true, source: "channelSwitch")
+        }
     }
 
     public func removeVideo(id: String) {
