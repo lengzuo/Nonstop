@@ -265,7 +265,8 @@ public actor InnerTubeAPI {
     // nosec: false positive — this key is published by Google in youtube.com/s/player JS.
     // Used only for unauthenticated requests (aligned to Android RetrofitOkHttpHelper pattern).
     let apiKey = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8"  // gitleaks:allow
-    // Note: TV key (AIzaSyDCU8...) is defined in Android as API_KEY_OLD and never used.
+    /// Published in yt-dlp for the Android VR client.
+    let androidVRAPIKey = "AIzaSyDCU8mBbAkSfXX4txZFpEpPEBoAOUMCxkU"  // gitleaks:allow
 
     /// Request timeout for all InnerTube API calls (NW-4-FIX).
     /// Set to 30 s to fail fast on slow/throttled youtubei.googleapis.com requests.

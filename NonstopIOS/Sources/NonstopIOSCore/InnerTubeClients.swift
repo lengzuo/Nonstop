@@ -107,6 +107,8 @@ package enum InnerTubeClients {
         package static let name = "WEB_CREATOR"
         package static let nameID = "62"
         package static let version = "1.20260708.06.00"
+        package static let userAgent =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36,gzip(gfe)"
     }
 
     /// WEB client with macOS Safari UA — mirrors yt-dlp's `web_safari` client config
