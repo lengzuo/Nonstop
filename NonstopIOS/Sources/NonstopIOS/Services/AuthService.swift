@@ -1,6 +1,6 @@
 import Foundation
-import Observation
 import NonstopIOSCore
+import Observation
 import os
 
 #if canImport(WebKit)
