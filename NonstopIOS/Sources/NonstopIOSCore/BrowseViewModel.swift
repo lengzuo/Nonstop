@@ -29,7 +29,9 @@ public final class BrowseViewModel {
 
     public private(set) var sections: [BrowseSection] = BrowseSection.defaultSections
     public private(set) var currentSection: BrowseSection = BrowseSection.defaultSections[0]
-    public private(set) var videoGroups: [VideoGroup] = []
+    public private(set) var videoGroups: [VideoGroup] = [] {
+        didSet { feedMemo = nil }
+    }
     /// Populated when the current section is `.channels`; empty for all other sections.
     public private(set) var subscribedChannels: [Channel] = []
     public private(set) var isLoading: Bool = false
@@ -43,7 +45,9 @@ public final class BrowseViewModel {
     public private(set) var isAuthRequired: Bool = false
     /// Shorts fetched from FEshorts for the Recommended section.
     /// Always empty for all other sections.
-    public private(set) var recommendedShortsVideos: [Video] = []
+    public private(set) var recommendedShortsVideos: [Video] = [] {
+        didSet { feedMemo = nil }
+    }
     /// Keeps track of Most Relevant shelf videos
     public private(set) var mostRelevantVideos: [Video] = []
     /// Timestamp of the last successful content fetch for the current section.
@@ -55,6 +59,26 @@ public final class BrowseViewModel {
     /// Called with the Home page's videos after each successful Home load (empty when
     /// signed out). The iOS app uses it to refresh the Home Screen widget (task #353).
     @ObservationIgnored public var onHomeLoaded: (@MainActor ([Video]) -> Void)?
+
+    private struct FeedMemo {
+        let section: BrowseSection.SectionType
+        let filter: FeedFilter
+        let feed: SectionFeed
+    }
+
+    @ObservationIgnored private var feedMemo: FeedMemo?
+
+    /// Recomputed only when the videos, the section or the filter change.
+    public func feed(for section: BrowseSection.SectionType, filter: FeedFilter) -> SectionFeed {
+        // Read both on each call, or SwiftUI does not observe them when the memo is used.
+        let groups = videoGroups
+        let recommendedShorts = recommendedShortsVideos
+        if let feedMemo, feedMemo.section == section, feedMemo.filter == filter { return feedMemo.feed }
+        let feed = SectionFeed(
+            groups: groups, recommendedShorts: recommendedShorts, section: section, filter: filter)
+        feedMemo = FeedMemo(section: section, filter: filter, feed: feed)
+        return feed
+    }
 
     // MARK: - Dependencies
 

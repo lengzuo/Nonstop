@@ -144,14 +144,14 @@ public struct LibraryView: View {
                     downloadsContent
                 } else if !auth.isSignedIn && selectedSection != .subscriptions {
                     segmentSignInPrompt
-                } else if browseVM.isLoading && browseVM.videoGroups.flatMap({ $0.videos }).isEmpty {
+                } else if browseVM.isLoading && browseVM.videoGroups.allSatisfy(\.videos.isEmpty) {
                     ProgressView().tint(AppTheme.Palette.accent).frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else if browseVM.videoGroups.flatMap({ $0.videos }).isEmpty && !browseVM.isLoading {
+                } else if browseVM.videoGroups.allSatisfy(\.videos.isEmpty) && !browseVM.isLoading {
                     emptyLibraryView
                 } else {
-                    let applyHideShorts = store.settings.hideShorts && selectedSection != .history
-                    let videos = browseVM.videoGroups.flatMap { $0.videos }
-                        .filter { !applyHideShorts || !$0.isShort }
+                    let filter: FeedFilter =
+                        selectedSection == .history ? .showAll : .shortsSetting(store.settings)
+                    let videos = browseVM.videoGroups.flatMap { filter.apply(to: $0.videos) }
                     ScrollView {
                         // KVO reader — always present; writes to ScrollOffsetStore
                         // without triggering SwiftUI re-renders on every scroll tick.

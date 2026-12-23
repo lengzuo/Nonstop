@@ -235,7 +235,7 @@ public struct PlaylistView: View {
     }
 
     private var displayVideos: [Video] {
-        vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
+        FeedFilter.shortsSetting(store.settings).apply(to: vm.videos)
     }
 
     private var emptyState: some View {

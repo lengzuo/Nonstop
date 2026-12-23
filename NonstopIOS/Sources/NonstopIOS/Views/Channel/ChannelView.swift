@@ -167,7 +167,7 @@ public struct ChannelView: View {
 
     private var filteredVideos: [Video] {
         switch filter {
-        case .all: return vm.videos.filter { !store.settings.hideShorts || !$0.isShort }
+        case .all: return FeedFilter.shortsSetting(store.settings).apply(to: vm.videos)
         case .shorts: return vm.shorts
         }
     }

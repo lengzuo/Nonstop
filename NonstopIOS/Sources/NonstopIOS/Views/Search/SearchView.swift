@@ -188,13 +188,7 @@ public struct SearchView: View {
     // MARK: - Results
 
     private var resultsView: some View {
-        let hideShorts = store.settings.hideShorts
-        let hideLiveShorts = store.settings.hideLiveShorts
-        let hideVideoPremieres = store.settings.hideVideoPremieres
-        let displayResults = vm.results
-            .filter { !hideShorts || !$0.isShort }
-            .filter { !hideLiveShorts || !($0.isLive && $0.isShort) }
-            .filter { !hideVideoPremieres || !$0.isUpcoming }
+        let displayResults = FeedFilter.searchResults(store.settings).apply(to: vm.results)
         return ScrollView {
             if vm.isLoading && vm.results.isEmpty {
                 ProgressView().tint(AppTheme.Palette.accent).frame(maxWidth: .infinity).padding(AppTheme.Space.s4)

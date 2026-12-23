@@ -22,13 +22,20 @@ public final class HomeViewModel {
 
     // MARK: - State
 
-    public private(set) var videos: [Video] = []
+    public private(set) var videos: [Video] = [] {
+        didSet {
+            homeRegularVideos = videos.filter { !$0.isShort }
+            updateHomeShorts()
+        }
+    }
     /// `nil` until the first page arrives, and when no source gave a video.
     public private(set) var source: FeedSource?
     public private(set) var isLoading: Bool = true
     public private(set) var didFailLoadingMore: Bool = false
     /// Shorts fetched explicitly via a search (the TV feeds give few of them).
-    public private(set) var shortsVideos: [Video] = []
+    public private(set) var shortsVideos: [Video] = [] {
+        didSet { updateHomeShorts() }
+    }
     private var shortsNextPageToken: String? = nil
     private var isLoadingMoreShorts: Bool = false
     /// Background cascade started after `load()` finishes; keeps paging Shorts
@@ -41,12 +48,14 @@ public final class HomeViewModel {
     private var pager = FeedPager()
 
     /// Non-Short videos for the main grid (Shorts are shown separately).
-    public var homeRegularVideos: [Video] { videos.filter { !$0.isShort } }
+    public private(set) var homeRegularVideos: [Video] = []
 
     /// Short videos for the dedicated Shorts row: the search results, then the Shorts of the feed.
-    public var homeShortsVideos: [Video] {
+    public private(set) var homeShortsVideos: [Video] = []
+
+    private func updateHomeShorts() {
         var seen = Set<String>()
-        return (shortsVideos + videos.filter { $0.isShort }).filter { seen.insert($0.id).inserted }
+        homeShortsVideos = (shortsVideos + videos.filter(\.isShort)).filter { seen.insert($0.id).inserted }
     }
 
     /// The feed is a substitute, so the view tells the user how to get their own feed.
