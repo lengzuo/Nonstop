@@ -140,22 +140,6 @@ extension InnerTubeAPI {
             }
         }
         let data = try await post(endpoint: "search", body: body)
-        // DEBUG: dump raw search response for #shorts queries so we can inspect
-        // which renderer types YouTube is actually returning.
-        if query == "#shorts", let desktop = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
-        {
-            let filename =
-                continuationToken == nil
-                ? "shorts_search_p1.json" : "shorts_search_cont_\(Int.random(in: 1000...9999)).json"
-            let url = desktop.appendingPathComponent(filename)
-            if let jsonData = try? JSONSerialization.data(withJSONObject: data, options: [.prettyPrinted, .sortedKeys])
-            {
-                try? jsonData.write(to: url)
-                tubeLog.notice(
-                    "search DEBUG: dumped #shorts response (\(jsonData.count, privacy: .public) bytes) to Desktop/\(filename, privacy: .public)"
-                )
-            }
-        }
         return try parseVideoGroup(from: data, title: "Search: \(query)")
     }
 
@@ -171,38 +155,25 @@ extension InnerTubeAPI {
             URLQueryItem(name: "callback", value: ""),
         ]
         guard let url = components.url else { return [] }
-        print("[Suggestions] Fetching URL: \(url)")
         let (data, response) = try await session.data(from: url)
-        let statusCode = (response as? HTTPURLResponse)?.statusCode ?? -1
-        print("[Suggestions] HTTP status: \(statusCode), bytes: \(data.count)")
-        // Response format: [query, [[suggestion, 0, []], ...], ...]
-        guard let raw = String(data: data, encoding: .utf8) else {
-            print("[Suggestions] Failed to decode response as UTF-8")
+        guard let suggestions = Self.parseSuggestions(data) else {
+            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
+            tubeLog.error(
+                "suggestions: unexpected response, HTTP \(status, privacy: .public), \(data.count, privacy: .public) bytes"
+            )
             return []
         }
-        print("[Suggestions] Raw prefix: \(raw.prefix(120))")
-        // Extract the outermost JSON array — works regardless of callback wrapper name
-        guard let arrayStart = raw.firstIndex(of: "["),
-            let arrayEnd = raw.lastIndex(of: "]")
-        else {
-            print("[Suggestions] Could not find JSON array bounds")
-            return []
-        }
-        let jsonString = String(raw[arrayStart...arrayEnd])
-        print("[Suggestions] JSON prefix after strip: \(jsonString.prefix(120))")
-        guard let jsonData = jsonString.data(using: .utf8),
-            let json = try? JSONSerialization.jsonObject(with: jsonData) as? [Any]
-        else {
-            print("[Suggestions] JSON parse failed")
-            return []
-        }
-        guard let suggestions = json[safe: 1] as? [[Any]] else {
-            print("[Suggestions] Unexpected JSON shape: \(json.prefix(2))")
-            return []
-        }
-        let results = suggestions.compactMap { $0[safe: 0] as? String }
-        print("[Suggestions] Parsed \(results.count) suggestions: \(results.prefix(5))")
-        return results
+        return suggestions
+    }
+
+    /// Reads `callback([query, [[suggestion, 0, []], ...], ...])`, whatever the callback name is.
+    static func parseSuggestions(_ data: Data) -> [String]? {
+        guard let raw = String(data: data, encoding: .utf8),
+            let start = raw.firstIndex(of: "["), let end = raw.lastIndex(of: "]"), start < end,
+            let json = try? JSONSerialization.jsonObject(with: Data(raw[start...end].utf8)) as? [Any],
+            let suggestions = json[safe: 1] as? [[Any]]
+        else { return nil }
+        return suggestions.compactMap { $0[safe: 0] as? String }
     }
 
     // MARK: - Shorts
