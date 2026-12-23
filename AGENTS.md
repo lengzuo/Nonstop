@@ -20,8 +20,8 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 
 ## Architecture in brief
 - App targets depend on the package; `NonstopIOS` depends on `NonstopIOSCore`; never the reverse.
-- `PlayerRouter.open` is the one playback entry. It picks the TOS player (WKWebView IFrame, default on iOS) or the AVPlayer path (`PlaybackViewModel.load` → `exhaustiveRetry` cascade).
-- AVPlayer, TOS and Shorts embed players each wire SponsorBlock, watch history and Now Playing separately. A change to one usually needs the same change in the others.
+- `PlayerRouter.open` is the one playback entry. `PlayerEngine.choose` picks the AVPlayer path (`PlaybackViewModel.load` → `exhaustiveRetry` cascade) or the TOS player (WKWebView IFrame). With default settings iOS uses AVPlayer, because `backgroundPlaybackEnabled` is on. iOS uses the TOS player only when background playback and audio-only mode are off (ADR-0010), or when AVPlayer fails for that video.
+- AVPlayer, TOS and Shorts embed players each wire watch history and Now Playing separately. A change to one usually needs the same change in the others. TOS and Shorts share SponsorBlock in `EmbedSponsorBlockPlayer`; AVPlayer uses `SponsorBlockSkipManager`.
 - Share Extension, Siri Shortcuts, Safari Extension and the URL scheme all set `browseViewModel.deepLinkedVideo`. The Safari Extension re-implements `YouTubeLinkHandler.videoID` in JavaScript; keep both in sync.
 
 ## Rules that differ from defaults
@@ -31,8 +31,26 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - Wrap UIKit-only API in `#if os(iOS)`; provide AppKit/tvOS branches. Never nest `NavigationStack`s.
 - Never hand-edit `project.pbxproj` (a hook blocks it). New Swift files under synchronized folders are picked up automatically; UI-test files must be added in Xcode.
 - Tests: Swift Testing for unit tests; no `Task.sleep`, no live network, fakes at protocol seams. UI tests use `AccessibilityID` and `waitForExistence`, never `sleep`.
-- Logging via `os.Logger` (subsystem `AppSubsystem`), never `print`.
+- Logging via `os.Logger` (subsystem `appSubsystem`), never `print`.
 - Commits: Conventional Commits with the task ID, e.g. `fix(player): … (#312)`. Install the check: `ln -s ../../scripts/hooks/commit-msg.sh .git/hooks/commit-msg`.
+
+## What enforces the rules
+SwiftLint custom rules are in `.swiftlint.yml`. The message of each rule names the type to use. `just lint` fails on each new violation. If a rule is wrong for one line, disable it on that line and give the reason. Never add these rules to the baseline.
+
+| Rule | Enforced by |
+|---|---|
+| Build a view model once: `@LazyState`, not `@State` or `State(initialValue:)` | `view_model_in_state` |
+| Observe notifications in a view model through `NotificationObservers` | `notification_sequence_in_view_model` |
+| Compile a regex or formatter once: `TextPattern`, `SharedParsers`, `Date.formatted` | `formatter_or_regex_outside_shared_parsers` |
+| Do not make a `URLSession` for one request | `throwaway_url_session` |
+| Add the sign-in token only in `InnerTubeAPI` and `AuthService` | `hand_built_sign_in_header` |
+| Prefetch in lists only through `prefetchWhileVisible` | `prefetch_in_list_view` |
+| Apply the hide settings only through `FeedFilter` | `hide_setting_filter_in_view` |
+| Log through `os.Logger` with `appSubsystem` | `print_in_sources`, `literal_log_subsystem` |
+| Post Darwin signals through `DarwinSignal` | `raw_darwin_notification` |
+| Take browser user agents from `BrowserUserAgent` or `InnerTubeClients` | `literal_browser_user_agent` |
+| Send each InnerTube request through `InnerTubeEndpoint` | `InnerTubeRequestTests` checks the URL and headers |
+| Do not read `currentTime` in a large view body; use a small child view | Review only |
 
 ## Gotchas
 - Fresh clone: copy `NonstopApp/Config/Secrets.xcconfig.example` to `Secrets.xcconfig` before `just build`. Both it and `GoogleService-Info.plist` are gitignored.
@@ -43,7 +61,7 @@ Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: doc
 - Authenticated InnerTube calls use the TVHTML5 client on youtubei.googleapis.com with a Bearer token and no API key; the WEB client rejects Bearer tokens. Never call `/oauth2/v3/userinfo` for account info (the TV OAuth client isn't Data-API-v3-enabled) — use `account/accounts` with the TVHTML5 context instead.
 - The 16 GB build Mac stalls with > 3 parallel simulator clones; `just` hardcodes 3.
 - Playback fallback code (`PlaybackViewModel+Fallback.swift`) is under active decomposition (WS4). Do not add branches there; add a `StreamSource`.
-- `swift test` (thus `just test-unit` and `just ci`) fails to build. With Swift 6.2.4, `NonstopIOSCore` stops on `SendingRisksDataRace` errors in `InnerTubeAPI+Channel.swift`, `InnerTubeAPI+Player.swift` and `InnerTubeAPI+VideoRenderers.swift` (checked 2026-12-09). Behind that is an older native-macOS break in `TOSPlayerView.swift`/`TOSPlayerViewModel+WebBridge.swift` (`NSImage.pngData()` does not exist). Run the other `just ci` steps one at a time until this is fixed.
+- Unit tests run in series (`--no-parallel`), because some of them share state. `swift test` without that flag can crash.
 
 ## Where things are
 - Playback: docs/architecture.md#playback · Tests how-to: docs/how-to/run-tests.md · Device logs: docs/how-to/device-logs.md
