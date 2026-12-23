@@ -16,6 +16,12 @@ private let tosLog = Logger(subsystem: "com.pehban.nonstop", category: "TOSPlaye
 // embed is loaded as a plain page (not via the IFrame JS API), so there is no
 // native postMessage contract to lean on beyond what stateDetectionJS defines.
 
+#if os(macOS)
+private typealias PlatformSnapshotImage = NSImage
+#else
+private typealias PlatformSnapshotImage = UIImage
+#endif
+
 extension TOSPlayerViewModel {
 
     /// Called from `ScriptMessageProxy` (main thread guaranteed by WKWebView).
@@ -313,6 +319,16 @@ extension TOSPlayerViewModel {
         )
     }
 
+    private static func pngData(from image: PlatformSnapshotImage) -> Data? {
+        #if os(macOS)
+        image.tiffRepresentation
+            .flatMap(NSBitmapImageRep.init(data:))?
+            .representation(using: .png, properties: [:])
+        #else
+        image.pngData()
+        #endif
+    }
+
     /// Captures the WKWebView's currently-rendered content and writes it to a PNG
     /// at `path`. Used by `TOSPlayerIOSUITests` to verify that the video is
     /// actually rendering frames (not just that the playhead is advancing) —
@@ -355,7 +371,7 @@ extension TOSPlayerViewModel {
                 )
                 return
             }
-            guard let image = image, let data = image.pngData() else {
+            guard let image = image, let data = Self.pngData(from: image) else {
                 tosLog.error("[snapshot] no image/PNG data returned")
                 completion?(false)
                 CFNotificationCenterPostNotification(

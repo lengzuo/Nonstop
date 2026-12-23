@@ -864,9 +864,11 @@ extension TOSPlayerView {
 #if os(macOS)
 private struct YouTubeWebPlayerView: NSViewRepresentable {
     let webView: WKWebView
+    let onWindowReady: () -> Void
 
     func makeNSView(context: Context) -> WKWebView {
         webView.autoresizingMask = [.width, .height]
+        Task { onWindowReady() }
         return webView
     }
 

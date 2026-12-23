@@ -77,7 +77,7 @@ struct SubscriptionsSortTests {
     /// is jarring mid-scroll (videos jump to a different position). Page 2 may contain
     /// videos that are newer than some of page 1's videos, but they must still land
     /// at the end of the list, not interleaved.
-    @Test func paginatedSubscriptionsAppendNewVideosAtBottomWithoutResort() async {
+    @Test func paginatedSubscriptionsAppendNewVideosAtBottomWithoutResort() async throws {
         let now = Date()
         let vidToday = Video(
             id: "today", title: "Today", channelTitle: "Ch",
@@ -106,7 +106,8 @@ struct SubscriptionsSortTests {
         vm.loadContent(for: section, refresh: true, source: "test")
         await waitForSubsTasks()
 
-        #expect(vm.videoGroups[0].videos.count == 2, "page 1 should load 2 videos")
+        let firstPage = try #require(vm.videoGroups.first).videos
+        #expect(firstPage.count == 2, "page 1 should load 2 videos")
 
         // Page 2: 2 days ago and 1 day ago — newer than "4d" but must still be appended
         // after it, not interleaved between "today" and "4d".
@@ -117,11 +118,11 @@ struct SubscriptionsSortTests {
         )
 
         // Trigger pagination using the last (oldest) video from page 1.
-        let lastOfPage1 = vm.videoGroups[0].videos.last!
+        let lastOfPage1 = try #require(firstPage.last)
         vm.loadMoreIfNeeded(lastVideo: lastOfPage1)
         await waitForSubsTasks()
 
-        let merged = vm.videoGroups[0].videos
+        let merged = try #require(vm.videoGroups.first).videos
         #expect(merged.count == 4, "all 4 videos should be present after merge")
         // Page 1's order is preserved, page 2's videos are appended at the bottom
         // in the order the API returned them.

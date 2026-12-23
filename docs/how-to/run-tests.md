@@ -39,14 +39,9 @@ it without more RAM.
 
 ## Commands
 
-- `just test-unit` — Swift Testing package tests, no simulator.
+- `just test-unit` — Swift Testing package tests, no simulator. They run one at a time, because
+  many share `NotificationCenter` and the `.shared` stores.
 - `just test-ui-legacy` — UI tests, 3 parallel workers. Temporary until WS3-T3.4 adds the
   `Smoke`/`Live` test plans, at which point `just test-smoke`/`just test-ui` take over.
 - `just test-ui-one <NonstopUITests/Suite/testMethod>` — a single UI test.
 - Device/app log capture during a test run: `docs/how-to/device-logs.md`.
-
-## Known failure
-
-`just test-unit` currently fails to build (pre-existing, not test-writing-related) — see
-`AGENTS.md`'s Gotchas. Native-macOS-only code in `TOSPlayerView.swift`/
-`TOSPlayerViewModel+WebBridge.swift` doesn't compile. Fixing it is WS4/WS5 scope.

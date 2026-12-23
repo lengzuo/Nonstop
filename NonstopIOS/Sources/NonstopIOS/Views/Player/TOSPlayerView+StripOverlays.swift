@@ -216,5 +216,9 @@ extension TOSPlayerView {
         }
     }
 }
+#else
+extension TOSPlayerView {
+    func sidePanel(vm: TOSPlayerViewModel) -> AnyView? { nil }
+}
 #endif
 #endif
