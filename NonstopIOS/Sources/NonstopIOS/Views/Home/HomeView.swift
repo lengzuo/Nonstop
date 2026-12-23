@@ -11,8 +11,8 @@ import SwiftUI
 //                      dedicated BrowseViewModel instance.
 
 public struct HomeView: View {
-    @State private var homeVM: HomeViewModel
-    @State private var sectionVM: BrowseViewModel
+    @LazyState private var homeVM: HomeViewModel
+    @LazyState private var sectionVM: BrowseViewModel
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
@@ -69,8 +69,8 @@ public struct HomeView: View {
     }
 
     public init(api: InnerTubeAPI) {
-        _homeVM = State(initialValue: HomeViewModel(api: api))
-        _sectionVM = State(initialValue: BrowseViewModel(api: api))
+        _homeVM = LazyState(wrappedValue: HomeViewModel(api: api))
+        _sectionVM = LazyState(wrappedValue: BrowseViewModel(api: api))
     }
 
     // MARK: - Body

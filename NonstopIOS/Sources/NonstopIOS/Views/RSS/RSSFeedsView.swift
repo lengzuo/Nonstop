@@ -8,7 +8,7 @@ import SwiftUI
 
 struct RSSFeedsView: View {
     @Environment(SettingsStore.self) private var store
-    @State private var vm = RSSFeedsViewModel()
+    @LazyState private var vm = RSSFeedsViewModel()
     @State private var showAddFeed = false
     @State private var showManageFeeds = false
 

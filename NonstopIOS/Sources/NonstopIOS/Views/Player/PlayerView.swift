@@ -20,7 +20,7 @@ public struct PlayerView: View {
     @Environment(PlayerStateStore.self) var playerState
     var vm: PlaybackViewModel { playerState.vm }
     #else
-    @State var vm: PlaybackViewModel
+    @LazyState var vm: PlaybackViewModel
     #endif
     @Environment(\.scenePhase) var scenePhase
     @Environment(\.dismiss) var dismiss
@@ -134,7 +134,7 @@ public struct PlayerView: View {
     public init(video: Video, api: InnerTubeAPI) {
         self.video = video
         #if !os(iOS)
-        _vm = State(initialValue: PlaybackViewModel(api: api))
+        _vm = LazyState(wrappedValue: PlaybackViewModel(api: api))
         #endif
         #if !os(tvOS)
         #if ENABLE_DOWNLOADS

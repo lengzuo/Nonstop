@@ -21,7 +21,7 @@ public struct ShortsPlayerView: View {
     public let startIndex: Int
     @State var videos: [Video]
     #if os(iOS)
-    @State var vm: ShortsEmbedPlayerViewModel
+    @LazyState var vm: ShortsEmbedPlayerViewModel
     /// Pre-warmed VM for Short N+1. Loaded in the background while Short N plays
     /// so swipe-to-next has no black-screen delay. Swapped into `vm` by `goTo(_:)`
     /// when the user swipes up and the standby is ready.
@@ -34,7 +34,7 @@ public struct ShortsPlayerView: View {
     /// ever paints a frame, producing a run of black screens. See #277.
     @State var previousVM: ShortsEmbedPlayerViewModel? = nil
     #else
-    @State var vm: PlaybackViewModel
+    @LazyState var vm: PlaybackViewModel
     #endif
     @State var currentIndex: Int
     @Environment(\.dismiss) var dismiss
@@ -55,9 +55,9 @@ public struct ShortsPlayerView: View {
         self._videos = State(initialValue: videos)
         self._currentIndex = State(initialValue: startIndex)
         #if os(iOS)
-        self._vm = State(initialValue: ShortsEmbedPlayerViewModel(api: api))
+        self._vm = LazyState(wrappedValue: ShortsEmbedPlayerViewModel(api: api))
         #else
-        self._vm = State(initialValue: PlaybackViewModel(api: api))
+        self._vm = LazyState(wrappedValue: PlaybackViewModel(api: api))
         #endif
     }
 

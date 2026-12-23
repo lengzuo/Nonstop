@@ -162,7 +162,7 @@ private struct TabBarBottomInsetKey: PreferenceKey {
 }
 
 struct MainTabView: View {
-    @State private var searchVM = SearchViewModel()
+    @LazyState private var searchVM = SearchViewModel()
     @State private var selectedTab = AppSection.launchArgumentInitialTab
     @State private var tabBarBottomInset: CGFloat = 0
     @Environment(\.innerTubeAPI) private var api
@@ -386,7 +386,7 @@ struct MainTabView: View {
 
 #if os(tvOS)
 struct MainTVTabView: View {
-    @State private var searchVM = SearchViewModel()
+    @LazyState private var searchVM = SearchViewModel()
     @State private var selectedTab: AppSection = .home
     @Environment(\.innerTubeAPI) private var api
 
@@ -415,7 +415,7 @@ struct MainSidebarView: View {
     @Environment(BrowseViewModel.self) private var browseVM
     @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
-    @State private var searchVM = SearchViewModel()
+    @LazyState private var searchVM = SearchViewModel()
 
     @State private var selectedSection: AppSection? = .home
     /// Set when the IFrame player hits a fatal embed error on the current video so we
