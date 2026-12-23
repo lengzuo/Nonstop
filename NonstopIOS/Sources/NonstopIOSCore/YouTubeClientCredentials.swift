@@ -75,7 +75,7 @@ public actor YouTubeClientCredentialsFetcher {
         guard let url = URL(string: "https://www.youtube.com/tv") else { return nil }
         var request = URLRequest(url: url)
         request.setValue(
-            "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36",
+            BrowserUserAgent.tizenTV,
             forHTTPHeaderField: "User-Agent"
         )
         guard let html = await fetchText(request: request) else {

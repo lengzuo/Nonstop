@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import NonstopIOSCore
 import os.log
 
 #if targetEnvironment(simulator)
@@ -125,7 +126,7 @@ actor YouTubeNDescrambler {
     private func fetchPlayerVersion() async -> String? {
         var req = URLRequest(url: URL(string: "https://www.youtube.com/")!)
         req.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15",
+            BrowserUserAgent.safariOnMac(version: "18.3"),
             forHTTPHeaderField: "User-Agent"
         )
         req.timeoutInterval = 10
@@ -308,7 +309,7 @@ actor YouTubeNDescrambler {
         guard let watchURL = URL(string: "https://www.youtube.com/watch?v=\(videoId)") else { return nil }
         var watchReq = URLRequest(url: watchURL, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
         watchReq.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
+            BrowserUserAgent.safariOnMac(version: "18.0"),
             forHTTPHeaderField: "User-Agent"
         )
         watchReq.setValue("en-US,en;q=0.9", forHTTPHeaderField: "Accept-Language")
@@ -377,7 +378,7 @@ actor YouTubeNDescrambler {
         apiReq.setValue("https://www.youtube.com", forHTTPHeaderField: "Origin")
         // WebSafari UA — matches InnerTubeClients.WebSafari.userAgent
         apiReq.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15,gzip(gfe)",
+            InnerTubeClients.WebSafari.userAgent,
             forHTTPHeaderField: "User-Agent"
         )
         apiReq.setValue("1", forHTTPHeaderField: "X-YouTube-Client-Name")

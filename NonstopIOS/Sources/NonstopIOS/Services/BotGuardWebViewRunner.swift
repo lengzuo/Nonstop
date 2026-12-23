@@ -242,8 +242,7 @@ public final class BotGuardWebViewRunner: NSObject {
         wv.navigationDelegate = self
         // Use a desktop Safari UA so jnn-pa.googleapis.com treats this as a browser.
         wv.customUserAgent =
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) " + "AppleWebKit/605.1.15 (KHTML, like Gecko) "
-            + "Version/17.5 Safari/605.1.15"
+            BrowserUserAgent.safariOnMac
         self.webView = wv
 
         // Load youtube.com/robots.txt — tiny page (<500ms), establishes youtube.com origin

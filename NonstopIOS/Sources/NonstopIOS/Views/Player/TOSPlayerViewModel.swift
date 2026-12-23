@@ -372,8 +372,7 @@ final class TOSPlayerViewModel: NSObject {
         // scraping) and the yuliskov Android SmartTube app's TV WebView
         // config — confirmed to work against YouTube's TV auth path.
         self.webView.customUserAgent =
-            "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) " + "AppleWebKit/537.36 (KHTML, like Gecko) "
-            + "SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36"
+            BrowserUserAgent.tizenTV
         #if os(macOS)
         // NSView-level KVC — not available on iOS UIView.
         self.webView.setValue(false, forKey: "drawsBackground")

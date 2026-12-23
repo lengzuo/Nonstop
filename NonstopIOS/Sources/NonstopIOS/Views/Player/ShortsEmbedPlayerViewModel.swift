@@ -10,7 +10,7 @@ private let shortsLog = Logger(subsystem: "com.pehban.nonstop", category: "Short
 
 /// State owner for the iOS Shorts TOS-embed player — replaces the AVPlayer-based
 /// `PlaybackViewModel` for the Shorts pipeline (see
-/// `docs/superpowers/specs/2026-06-11-tos-player-shorts-design.md`).
+/// `docs/specs/2026-06-11-tos-player-shorts-design.md`).
 ///
 /// Owns ONE persistent `WKWebView` for the lifetime of a `ShortsPlayerView` session.
 /// `loadShort(video:)` is called once per Short: the first call loads the HTML
@@ -206,8 +206,7 @@ final class ShortsEmbedPlayerViewModel: NSObject {
         // can't produce. See AuthService+YouTubeCookies.swift for the
         // Multilogin 403 INVALID_TOKENS root cause.
         self.webView.customUserAgent =
-            "Mozilla/5.0 (SMART-TV; Linux; Tizen 5.0) " + "AppleWebKit/537.36 (KHTML, like Gecko) "
-            + "SamsungBrowser/2.1 Chrome/56.0.2924.0 TV Safari/537.36"
+            BrowserUserAgent.tizenTV
         #if os(iOS)
         // isOpaque=false forces WebKit into software compositing, which silently
         // disables the hardware-accelerated <video> layer — the JS bridge still

@@ -268,7 +268,7 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
         }
         var homeReq = URLRequest(url: homeURL, timeoutInterval: 12)
         homeReq.setValue(
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/15.5 Safari/605.1.15",
+            BrowserUserAgent.safariOnMac(version: "15.5"),
             forHTTPHeaderField: "User-Agent"
         )
         let (htmlData, _) = try await session.data(for: homeReq)
