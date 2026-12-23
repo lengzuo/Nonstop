@@ -108,13 +108,6 @@ struct DownloadsView: View {
 private struct DownloadedVideoRow: View {
     let entry: DownloadedVideo
 
-    private static let dateFormatter: DateFormatter = {
-        let f = DateFormatter()
-        f.dateStyle = .medium
-        f.timeStyle = .none
-        return f
-    }()
-
     private var fileSizeDescription: String {
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: entry.fileURL.path),
             let bytes = attrs[.size] as? Int64
@@ -164,7 +157,7 @@ private struct DownloadedVideoRow: View {
                             .font(AppTheme.Typography.small)
                             .foregroundStyle(AppTheme.Palette.textMuted)
                     }
-                    Text(Self.dateFormatter.string(from: entry.downloadedAt))
+                    Text(entry.downloadedAt.formatted(date: .abbreviated, time: .omitted))
                         .font(AppTheme.Typography.small)
                         .foregroundStyle(AppTheme.Palette.textMuted)
                 }

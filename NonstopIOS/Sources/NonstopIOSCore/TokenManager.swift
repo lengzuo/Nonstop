@@ -79,7 +79,7 @@ public actor TokenManager {
             tokenExpiry: {
                 guard let s = Self.kcGet(service: keychainService, key: "st_token_expiry")
                 else { return nil }
-                return ISO8601DateFormatter().date(from: s)
+                return try? Date(s, strategy: .iso8601)
             }(),
             accountName: Self.kcGet(service: keychainService, key: "st_account_name"),
             accountAvatarURL: Self.kcGet(service: keychainService, key: "st_avatar_url")
@@ -152,10 +152,9 @@ public actor TokenManager {
     // MARK: - Private Keychain I/O
 
     private func persistToKeychain() {
-        let fmt = ISO8601DateFormatter()
         Self.kcSet(service: service, key: "st_access_token", value: accessToken)
         Self.kcSet(service: service, key: "st_refresh_token", value: refreshToken)
-        Self.kcSet(service: service, key: "st_token_expiry", value: tokenExpiry.map { fmt.string(from: $0) })
+        Self.kcSet(service: service, key: "st_token_expiry", value: tokenExpiry?.formatted(.iso8601))
         Self.kcSet(service: service, key: "st_account_name", value: accountName)
         Self.kcSet(service: service, key: "st_avatar_url", value: accountAvatarURL?.absoluteString)
     }

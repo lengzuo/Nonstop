@@ -629,20 +629,14 @@ public struct VideoCardView: View {
         if video.isUpcoming {
             guard let date = video.publishedAt else { return nil }
             let cal = Calendar.current
-            let timeFmt = DateFormatter()
-            timeFmt.locale = .autoupdatingCurrent
-            timeFmt.timeStyle = .short
+            let time = date.formatted(date: .omitted, time: .shortened)
             if cal.isDateInToday(date) {
-                return "Scheduled: Today, \(timeFmt.string(from: date))"
+                return "Scheduled: Today, \(time)"
             }
             if cal.isDateInTomorrow(date) {
-                return "Scheduled: Tomorrow, \(timeFmt.string(from: date))"
+                return "Scheduled: Tomorrow, \(time)"
             }
-            let dateFmt = DateFormatter()
-            dateFmt.locale = .autoupdatingCurrent
-            dateFmt.dateStyle = .medium
-            dateFmt.timeStyle = .short
-            return "Scheduled: \(dateFmt.string(from: date))"
+            return "Scheduled: \(date.formatted(date: .abbreviated, time: .shortened))"
         }
         guard let date = video.publishedAt else { return nil }
         let now = Date()
@@ -655,11 +649,7 @@ public struct VideoCardView: View {
         // For older videos, prefer the raw API text (e.g. "2 years ago", "3 months ago").
         // Formatting an approximate publishedAt as "May 12" looks precise but can be weeks off.
         if let raw = video.publishedTimeText, !raw.isEmpty {
-            let cleaned = raw.replacingOccurrences(
-                of: #"^(Streamed|Premiered|Started)\s+"#,
-                with: "",
-                options: .regularExpression
-            ).trimmingCharacters(in: .whitespaces)
+            let cleaned = SharedParsers.streamPrefix.removingMatches(in: raw).trimmingCharacters(in: .whitespaces)
             if !cleaned.isEmpty { return cleaned }
         }
         // Fallback: format the computed Date (exact for RSS feed videos, approximate for others).

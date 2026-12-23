@@ -33,45 +33,35 @@ public enum HTMLVideoLinkExtractor {
 
     private static func extractFromOgURL(_ html: String) -> URL? {
         // <meta property="og:url" content="https://…">  (attribute order may vary)
-        let pattern =
-            #"<meta[^>]+property\s*=\s*["']og:url["'][^>]+content\s*=\s*["']([^"']+)["']"#
-            + #"|<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+property\s*=\s*["']og:url["']"#
-        return firstCapture(in: html, pattern: pattern).flatMap(URL.init(string:))
+        return ogURL.firstCapture(in: html).flatMap(URL.init(string:))
     }
 
     // MARK: - Strategy 2: canonical link
 
     private static func extractFromCanonical(_ html: String) -> URL? {
-        let pattern =
-            #"<link[^>]+rel\s*=\s*["']canonical["'][^>]+href\s*=\s*["']([^"']+)["']"#
-            + #"|<link[^>]+href\s*=\s*["']([^"']+)["'][^>]+rel\s*=\s*["']canonical["']"#
-        return firstCapture(in: html, pattern: pattern).flatMap(URL.init(string:))
+        return canonicalLink.firstCapture(in: html).flatMap(URL.init(string:))
     }
 
     // MARK: - Strategy 3: first YouTube anchor href
 
     private static func extractFromAnchorHref(_ html: String) -> URL? {
-        let pattern = #"<a[^>]+href\s*=\s*["'](https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)[^"']+)["']"#
-        return firstCapture(in: html, pattern: pattern).flatMap(URL.init(string:))
+        return videoAnchor.firstCapture(in: html).flatMap(URL.init(string:))
     }
 
     // MARK: - Strategy 4: JSON-LD "url" field
 
     private static func extractFromJSONLD(_ html: String) -> URL? {
         // Extract the content of <script type="application/ld+json"> blocks first
-        let scriptPattern = #"<script[^>]+type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>"#
-        guard let scriptContent = firstCapture(in: html, pattern: scriptPattern) else { return nil }
+        guard let scriptContent = jsonLDScript.firstCapture(in: html) else { return nil }
         // Find "url":"https://…" inside the JSON blob
-        let urlPattern = #""url"\s*:\s*"(https?://[^"]+)""#
-        return firstCapture(in: scriptContent, pattern: urlPattern).flatMap(URL.init(string:))
+        return jsonURL.firstCapture(in: scriptContent).flatMap(URL.init(string:))
     }
 
     // MARK: - Strategy 5: YouTube embed iframe
 
     private static func extractFromEmbedIframe(_ html: String) -> URL? {
         // <iframe src="https://www.youtube.com/embed/VIDEO_ID…">
-        let pattern = #"<iframe[^>]+src\s*=\s*["'](https?://(?:www\.)?youtube\.com/embed/[^"'?&]+[^"']*)["']"#
-        guard let src = firstCapture(in: html, pattern: pattern) else { return nil }
+        guard let src = embedIframe.firstCapture(in: html) else { return nil }
         // Strip any query string from the embed URL before converting so that
         // "https://www.youtube.com/embed/ID?autoplay=1" doesn't pollute the v= value.
         // https://www.youtube.com/embed/VIDEO_ID → https://www.youtube.com/watch?v=VIDEO_ID
@@ -80,25 +70,26 @@ public enum HTMLVideoLinkExtractor {
         return URL(string: watchString)
     }
 
-    // MARK: - Regex helper
+    // MARK: - Patterns
 
-    /// Returns the content of the first non-nil capture group from `pattern` in `input`.
-    private static func firstCapture(in input: String, pattern: String) -> String? {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return nil
-        }
-        let range = NSRange(input.startIndex..., in: input)
-        guard let match = regex.firstMatch(in: input, options: [], range: range) else {
-            return nil
-        }
-        // Return the first non-nil capture group (group 0 is the full match)
-        for i in 1..<match.numberOfRanges {
-            let r = match.range(at: i)
-            if r.location != NSNotFound, let swiftRange = Range(r, in: input) {
-                let captured = String(input[swiftRange])
-                if !captured.isEmpty { return captured }
-            }
-        }
-        return nil
-    }
+    private static let ogURL = TextPattern(
+        #"<meta[^>]+property\s*=\s*["']og:url["'][^>]+content\s*=\s*["']([^"']+)["']"#
+            + #"|<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]+property\s*=\s*["']og:url["']"#,
+        options: .caseInsensitive)
+    private static let canonicalLink = TextPattern(
+        #"<link[^>]+rel\s*=\s*["']canonical["'][^>]+href\s*=\s*["']([^"']+)["']"#
+            + #"|<link[^>]+href\s*=\s*["']([^"']+)["'][^>]+rel\s*=\s*["']canonical["']"#,
+        options: .caseInsensitive)
+    private static let videoAnchor = TextPattern(
+        #"<a[^>]+href\s*=\s*["'](https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)[^"']+)["']"#,
+        options: .caseInsensitive)
+    private static let embedIframe = TextPattern(
+        #"<iframe[^>]+src\s*=\s*["'](https?://(?:www\.)?youtube\.com/embed/[^"'?&]+[^"']*)["']"#,
+        options: .caseInsensitive)
+    private static let jsonLDScript = TextPattern(
+        #"<script[^>]+type\s*=\s*["']application/ld\+json["'][^>]*>([\s\S]*?)</script>"#,
+        options: .caseInsensitive)
+    private static let jsonURL = TextPattern(
+        #""url"\s*:\s*"(https?://[^"]+)""#,
+        options: .caseInsensitive)
 }

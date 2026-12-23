@@ -8,21 +8,19 @@ import FoundationNetworking
 
 private let tubeLog = Logger(subsystem: appSubsystem, category: "InnerTube")
 
+private enum PagePattern {
+    static let visitorData = [
+        TextPattern(#"\"VISITOR_DATA\"\s*:\s*\"([^\"]+)\""#),
+        TextPattern(#"\"visitorData\"\s*:\s*\"([^\"]+)\""#),
+    ]
+    static let signatureTimestamp = TextPattern(#""STS"\s*:\s*(\d+)"#)
+}
+
 /// Extracts the visitor identifier embedded in a YouTube watch page.
 /// YouTube currently emits either the uppercase ytcfg key or lower-camel JSON key.
 func extractYouTubeVisitorData(from html: String) -> String? {
-    let patterns = [
-        #"\"VISITOR_DATA\"\s*:\s*\"([^\"]+)\""#,
-        #"\"visitorData\"\s*:\s*\"([^\"]+)\""#,
-    ]
-    for pattern in patterns {
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-            let match = regex.firstMatch(
-                in: html, range: NSRange(html.startIndex..., in: html)
-            ),
-            let range = Range(match.range(at: 1), in: html)
-        else { continue }
-        let encodedValue = String(html[range])
+    for pattern in PagePattern.visitorData {
+        guard let encodedValue = pattern.firstCapture(in: html) else { continue }
         let quotedJSON = Data("\"\(encodedValue)\"".utf8)
         let value =
             (try? JSONDecoder().decode(String.self, from: quotedJSON))
@@ -101,11 +99,7 @@ extension InnerTubeAPI {
             let (data, _) = try await session.data(from: url)
             // "STS" appears at byte ~606 KB in YouTube's homepage — scan the full page.
             guard let html = String(data: data, encoding: .utf8) else { return nil }
-            let pattern = #""STS"\s*:\s*(\d+)"#
-            guard let regex = try? NSRegularExpression(pattern: pattern),
-                let match = regex.firstMatch(in: html, range: NSRange(html.startIndex..., in: html)),
-                let range = Range(match.range(at: 1), in: html),
-                let sts = Int(html[range])
+            guard let sts = PagePattern.signatureTimestamp.firstCapture(in: html).flatMap(Int.init)
             else {
                 tubeLog.error("⚠️ signatureTimestamp: pattern not found in homepage response")
                 return nil
