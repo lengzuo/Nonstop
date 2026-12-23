@@ -306,8 +306,7 @@ extension PlayerView {
                         #if !os(tvOS)
                         if !vm.endCards.isEmpty {
                             EndCardOverlay(
-                                cards: vm.endCards,
-                                currentTime: vm.currentTime,
+                                vm: vm,
                                 onSelect: { card in
                                     guard let videoId = card.videoId else { return }
                                     let video = Video(
