@@ -977,6 +977,24 @@ struct SearchViewModelTests {
         #expect(ids.contains("p2_0000002"))
     }
 
+    @Test("loadMore() drops a video that an earlier page already listed")
+    func loadMoreDropsDuplicates() async {
+        let mock = MockInnerTubeAPI()
+        mock.searchResult = VideoGroup(
+            title: "R", videos: [makeVideo("p1_0000001")], nextPageToken: "token123")
+
+        let vm = makeSearchViewModel(api: mock)
+        vm.query = "test"
+        vm.search()
+        await waitForTasks()
+
+        mock.searchResult = VideoGroup(title: "R", videos: [makeVideo("p1_0000001"), makeVideo("p2_0000002")])
+        vm.loadMore()
+        await waitForTasks()
+
+        #expect(vm.results.map(\.id) == ["p1_0000001", "p2_0000002"])
+    }
+
     @Test("isLoading is false after search completes")
     func isLoadingFalseAfterSearch() async {
         let mock = MockInnerTubeAPI()

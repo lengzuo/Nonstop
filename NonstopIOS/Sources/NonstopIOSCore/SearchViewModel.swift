@@ -124,9 +124,11 @@ public final class SearchViewModel {
                 try await api.search(query: query, continuationToken: continuationToken, filter: filter)
             }
             if continuationToken == nil {
-                results = group.videos
+                var seen = Set<String>()
+                results = group.videos.filter { seen.insert($0.id).inserted }
             } else {
-                results.append(contentsOf: group.videos)
+                var seen = Set(results.map(\.id))
+                results.append(contentsOf: group.videos.filter { seen.insert($0.id).inserted })
             }
             nextPageToken = group.nextPageToken
         } catch {
