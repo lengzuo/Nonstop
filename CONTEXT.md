@@ -20,10 +20,10 @@ Naming a new module after a concept not listed here requires adding the term in 
 - **PoToken / BotGuard** — the proof-of-origin token YouTube requires for some playback requests,
   and the JS-challenge-solving pipeline (`BotGuardWebViewRunner`, `BotGuardClient`) that obtains it.
 - **TOS player** — the WKWebView-hosted YouTube IFrame embed player (`TOSPlayerViewModel`),
-  the default on iOS (ADR-0011). It also plays a video that AVPlayer cannot start. "TOS" = terms-of-service-compliant (YouTube's own player, not a
+  used on iOS when background playback and audio-only mode are off (ADR-0012). It also plays a video that AVPlayer cannot start. "TOS" = terms-of-service-compliant (YouTube's own player, not a
   stream-extraction pipeline).
 - **AVPlayer path** — the non-TOS playback path: resolve a raw stream URL, hand it to AVPlayer.
-  Used on tvOS, and on iOS when background playback or audio-only mode is on, or when TOS fails.
+  Used on tvOS, and on iOS when background playback (on by default) or audio-only mode is on, or when TOS fails.
 - **Shorts embed player** — the WKWebView/iframe pipeline specifically for Shorts
   (`ShortsEmbedPlayerViewModel`), distinct from the TOS player though architecturally similar.
 - **Playback session** — planned (WS5, not yet implemented): one interface shared by AVPlayer,
