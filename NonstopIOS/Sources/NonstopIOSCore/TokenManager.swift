@@ -65,7 +65,7 @@ public actor TokenManager {
 
     // MARK: - Init
 
-    public init(keychainService: String = "com.smarttube.auth") {
+    public init(keychainService: String = "com.pehban.nonstop.auth") {
         service = keychainService
 
         var cont: AsyncStream<Update>.Continuation!
@@ -74,18 +74,18 @@ public actor TokenManager {
         continuation = cont
 
         let snap = Snapshot(
-            accessToken: Self.kcGet(service: keychainService, key: "st_access_token"),
-            refreshToken: Self.kcGet(service: keychainService, key: "st_refresh_token"),
+            accessToken: Self.kcGet(service: keychainService, key: "nonstop_access_token"),
+            refreshToken: Self.kcGet(service: keychainService, key: "nonstop_refresh_token"),
             tokenExpiry: {
-                guard let s = Self.kcGet(service: keychainService, key: "st_token_expiry")
+                guard let storedExpiry = Self.kcGet(service: keychainService, key: "nonstop_token_expiry")
                 else { return nil }
-                return try? Date(s, strategy: .iso8601)
+                return try? Date(storedExpiry, strategy: .iso8601)
             }(),
-            accountName: Self.kcGet(service: keychainService, key: "st_account_name"),
-            accountAvatarURL: Self.kcGet(service: keychainService, key: "st_avatar_url")
+            accountName: Self.kcGet(service: keychainService, key: "nonstop_account_name"),
+            accountAvatarURL: Self.kcGet(service: keychainService, key: "nonstop_avatar_url")
                 .flatMap(URL.init(string:)),
-            sapisid: Self.kcGet(service: keychainService, key: "st_sapisid"),
-            pageId: Self.kcGet(service: keychainService, key: "st_page_id")
+            sapisid: Self.kcGet(service: keychainService, key: "nonstop_sapisid"),
+            pageId: Self.kcGet(service: keychainService, key: "nonstop_page_id")
         )
         initialSnapshot = snap
         accessToken = snap.accessToken
@@ -129,12 +129,12 @@ public actor TokenManager {
     /// is available on the next launch without requiring a fresh cookie exchange.
     public func setSAPISID(_ value: String?) {
         sapisid = value
-        Self.kcSet(service: service, key: "st_sapisid", value: value)
+        Self.kcSet(service: service, key: "nonstop_sapisid", value: value)
     }
 
     public func setPageId(_ value: String?) {
         pageId = value
-        Self.kcSet(service: service, key: "st_page_id", value: value)
+        Self.kcSet(service: service, key: "nonstop_page_id", value: value)
     }
 
     public func clearToken() {
@@ -152,17 +152,17 @@ public actor TokenManager {
     // MARK: - Private Keychain I/O
 
     private func persistToKeychain() {
-        Self.kcSet(service: service, key: "st_access_token", value: accessToken)
-        Self.kcSet(service: service, key: "st_refresh_token", value: refreshToken)
-        Self.kcSet(service: service, key: "st_token_expiry", value: tokenExpiry?.formatted(.iso8601))
-        Self.kcSet(service: service, key: "st_account_name", value: accountName)
-        Self.kcSet(service: service, key: "st_avatar_url", value: accountAvatarURL?.absoluteString)
+        Self.kcSet(service: service, key: "nonstop_access_token", value: accessToken)
+        Self.kcSet(service: service, key: "nonstop_refresh_token", value: refreshToken)
+        Self.kcSet(service: service, key: "nonstop_token_expiry", value: tokenExpiry?.formatted(.iso8601))
+        Self.kcSet(service: service, key: "nonstop_account_name", value: accountName)
+        Self.kcSet(service: service, key: "nonstop_avatar_url", value: accountAvatarURL?.absoluteString)
     }
 
     private func deleteFromKeychain() {
         for key in [
-            "st_access_token", "st_refresh_token", "st_token_expiry",
-            "st_account_name", "st_avatar_url", "st_sapisid", "st_page_id",
+            "nonstop_access_token", "nonstop_refresh_token", "nonstop_token_expiry",
+            "nonstop_account_name", "nonstop_avatar_url", "nonstop_sapisid", "nonstop_page_id",
         ] {
             Self.kcDelete(service: service, key: key)
         }

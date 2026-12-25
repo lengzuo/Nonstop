@@ -14,7 +14,7 @@ public actor RSSFeedStore {
 
     // MARK: - Storage key
 
-    private static let udKey = "st_rss_feeds"
+    private static let udKey = "nonstop_rss_feeds"
 
     // MARK: - State
 

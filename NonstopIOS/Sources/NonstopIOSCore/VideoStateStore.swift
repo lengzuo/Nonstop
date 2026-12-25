@@ -32,7 +32,7 @@ public actor VideoStateStore: UserDefaultsBackedStore {
 
     // MARK: - Private
 
-    static let defaultsKey = "st_video_states"
+    static let defaultsKey = "nonstop_video_states"
     private static let maxEntries = 1_000
 
     private var states: [String: State] = [:]

@@ -34,7 +34,7 @@ public final class SettingsStore {
     /// PlayerRouter (the only reader) is `#if os(iOS)`.
     public var useTOSPlayerOnIOS: Bool = true
 
-    private static let key = "smarttube_app_settings"
+    private static let key = "nonstop_app_settings"
 
     public init() {
         if let data = UserDefaults.standard.data(forKey: Self.key),

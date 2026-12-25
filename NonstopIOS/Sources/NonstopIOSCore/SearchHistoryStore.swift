@@ -17,7 +17,7 @@ public actor SearchHistoryStore: UserDefaultsBackedStore {
 
     // MARK: - Private
 
-    static let defaultsKey = "st_search_history"
+    static let defaultsKey = "nonstop_search_history"
     private static let maxEntries = 50
 
     private var entries: [SearchHistoryEntry] = []

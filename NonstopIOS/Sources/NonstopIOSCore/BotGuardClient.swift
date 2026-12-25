@@ -54,7 +54,7 @@ public final class BotGuardClient: PoTokenProvider, @unchecked Sendable {
     private let bgLog = Logger(subsystem: appSubsystem, category: "BotGuard")
     /// All JSContext access serialised on this queue. It is a real OS thread, so
     /// `DispatchSemaphore.wait()` inside blocks here does NOT block the Swift cooperative pool.
-    private let jsQueue = DispatchQueue(label: "st.botguard.js", qos: .userInitiated)
+    private let jsQueue = DispatchQueue(label: "nonstop.botguard.js", qos: .userInitiated)
 
     // MARK: - PO token cache
     // The websafeFallbackToken from GenerateIT is a generic attestation — not video-specific

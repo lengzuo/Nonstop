@@ -72,4 +72,4 @@ You are advised to review this Privacy Policy periodically for any changes. Chan
 
 If you have any questions about this Privacy Policy, You can contact us:
 
-- By visiting this page on our website: [https://github.com/milika/NonstopIOS](https://github.com/milika/NonstopIOS)
+- By visiting this page on our website: [https://github.com/lengzuo/Nonstop](https://github.com/lengzuo/Nonstop)

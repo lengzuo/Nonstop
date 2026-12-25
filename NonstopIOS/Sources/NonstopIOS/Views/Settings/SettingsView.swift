@@ -463,7 +463,7 @@ public struct SettingsView: View {
                 Label("View on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
             }
             #else
-            Link(destination: URL(string: "https://github.com/milika/NonstopIOS")!) {
+            Link(destination: URL(string: "https://github.com/lengzuo/Nonstop")!) {
                 Label("View on GitHub", systemImage: "chevron.left.forwardslash.chevron.right")
             }
             #endif
@@ -504,7 +504,7 @@ public struct SettingsView: View {
 private struct GitHubQRView: View {
     @Environment(\.dismiss) private var dismiss
 
-    private let githubURL = "https://github.com/milika/NonstopIOS"
+    private let githubURL = "https://github.com/lengzuo/Nonstop"
 
     var body: some View {
         ZStack(alignment: .topTrailing) {

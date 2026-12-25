@@ -37,7 +37,7 @@ struct WatchLaterMembershipStoreTests {
     func markSavedWritesToPersistenceKey() {
         let (store, defaults) = freshStore()
         store.markSaved("VID_PERSIST_TEST")
-        let raw = defaults.stringArray(forKey: "com.smarttube.watchLaterMembership") ?? []
+        let raw = defaults.stringArray(forKey: "com.pehban.nonstop.watchLaterMembership") ?? []
         #expect(
             raw.contains("VID_PERSIST_TEST"),
             "markSaved must persist to the same UserDefaults key the store's init reads from, or a fresh launch loses saved state"

@@ -16,7 +16,7 @@ public actor CurrentQueueStore: UserDefaultsBackedStore {
 
     // MARK: - Storage
 
-    static let defaultsKey = "st_current_queue"
+    static let defaultsKey = "nonstop_current_queue"
     private static let maxCount = 500
 
     /// The synthetic playlist ID used to tag queued videos. Declared `nonisolated`
