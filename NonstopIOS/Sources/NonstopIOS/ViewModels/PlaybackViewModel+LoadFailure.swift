@@ -18,9 +18,24 @@ extension PlaybackViewModel {
         didBecomeReady = true
     }
 
-    func reportLoadFailureIfNothingPlayed() {
+    func reportLoadFailureIfNothingPlayed(_ failure: AVPlayerLoadFailure = .noPlayableStream) {
         guard !didBecomeReady, let video = currentVideo, let onLoadFailure else { return }
-        playerLog.notice("[loadFailure] noPlayableStream for \(video.id) — handing back to router")
-        onLoadFailure(video, .noPlayableStream)
+        playerLog.notice("[loadFailure] \(String(describing: failure)) for \(video.id) — handing back to router")
+        onLoadFailure(video, failure)
+    }
+
+    /// Belongs to the current load: the next `load(video:)` and `stop()` cancel it.
+    func watchStartBudget(_ budget: Duration = PlaybackTuning.avPlayerStartBudget) {
+        startBudgetTask?.cancel()
+        startBudgetTask = Task { [weak self] in
+            try? await Task.sleep(for: budget)
+            guard !Task.isCancelled else { return }
+            self?.reportLoadFailureIfNothingPlayed(.startTimedOut)
+        }
+    }
+
+    func cancelStartBudget() {
+        startBudgetTask?.cancel()
+        startBudgetTask = nil
     }
 }

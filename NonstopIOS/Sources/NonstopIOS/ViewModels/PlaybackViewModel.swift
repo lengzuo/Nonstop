@@ -255,6 +255,7 @@ public final class PlaybackViewModel {
     @ObservationIgnored nonisolated(unsafe) var timeObserver: Any?
     @ObservationIgnored nonisolated(unsafe) var audioSessionObserver: Any?
     @ObservationIgnored nonisolated(unsafe) var rateObserver: NSKeyValueObservation?
+    @ObservationIgnored nonisolated(unsafe) var itemEndObserver: Any?
     /// True while the video is being routed to an external display via AirPlay.
     public internal(set) var isAirPlaying: Bool = false
     @ObservationIgnored nonisolated(unsafe) var airPlayObserver: NSKeyValueObservation?
@@ -279,7 +280,8 @@ public final class PlaybackViewModel {
     /// True while a SponsorBlock auto-skip seek is in-flight — forwarded to sponsorBlockManager.
     var isSkippingSegment: Bool { sponsorBlockManager.isSkippingSegment }
     var itemObserverTask: Task<Void, Never>?
-    var endObserverTask: Task<Void, Never>?
+    var stallRecoveryTask: Task<Void, Never>?
+    var startBudgetTask: Task<Void, Never>?
     var stallObserverTask: Task<Void, Never>?
     /// Observes `AVPlayerItem.duration` via KVO after `.readyToPlay` for HLS streams
     /// where the duration is `.invalid` at ready-time and arrives later. Cancelled in `stop()`.
@@ -482,6 +484,7 @@ public final class PlaybackViewModel {
         #endif
         setupTimeObserver()
         setupRateObserver()
+        setupItemEndObserver()
         #if canImport(UIKit)
         setupRemoteCommandCenter()
         setupAudioSessionObserver()
@@ -504,6 +507,7 @@ public final class PlaybackViewModel {
     deinit {
         if let obs = timeObserver { player.removeTimeObserver(obs) }
         rateObserver?.invalidate()
+        if let obs = itemEndObserver { NotificationCenter.default.removeObserver(obs) }
         airPlayObserver?.invalidate()
         if let obs = audioSessionObserver { NotificationCenter.default.removeObserver(obs) }
         #if canImport(UIKit)

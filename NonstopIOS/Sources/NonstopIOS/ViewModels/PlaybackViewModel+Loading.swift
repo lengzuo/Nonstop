@@ -41,6 +41,8 @@ extension PlaybackViewModel {
         // Cancel any previous in-flight load so we never have two concurrent API
         // fetches for the same (or different) video running at the same time.
         loadTask?.cancel()
+        cancelStallRecovery()
+        cancelStartBudget()
         #if canImport(WebKit)
         // fix10: preserve the pre-warm task when the same video is re-tapped after stop().
         // racePathB will await earlyTask.value and get the result when extraction completes
@@ -79,17 +81,6 @@ extension PlaybackViewModel {
             videoEnded = false
             error = nil
             wasPlayingBeforeSuspend = false
-            // Re-wire end-of-playback and stall observers on the still-alive item.
-            endObserverTask?.cancel()
-            endObserverTask = Task { [weak self, parkedItem] in
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVPlayerItem.didPlayToEndTimeNotification, object: parkedItem
-                )
-                for await _ in notifications {
-                    guard let self, !Task.isCancelled else { return }
-                    self.handlePlaybackEnd()
-                }
-            }
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self, parkedItem] in
                 let notifications = NotificationCenter.default.notifications(
@@ -303,6 +294,7 @@ extension PlaybackViewModel {
         wasPlayingBeforeSuspend = isPlaying
         player.pause()
         isPlaying = false
+        cancelStallRecovery()
         controlsTimer?.cancel()
         // Cancel in-flight load tasks so their @Observable state mutations do not
         // fire after the PlayerView has been removed from the SwiftUI hierarchy.
@@ -493,17 +485,6 @@ extension PlaybackViewModel {
                     }
                 }
                 player.replaceCurrentItem(with: item)
-                endObserverTask?.cancel()
-                endObserverTask = Task { [weak self] in
-                    let notifications = NotificationCenter.default.notifications(
-                        named: AVPlayerItem.didPlayToEndTimeNotification,
-                        object: item
-                    )
-                    for await _ in notifications {
-                        guard let self, !Task.isCancelled else { return }
-                        self.handlePlaybackEnd()
-                    }
-                }
                 stallObserverTask?.cancel()
                 stallObserverTask = Task { @MainActor [weak self] in
                     let notifications = NotificationCenter.default.notifications(
@@ -1014,19 +995,6 @@ extension PlaybackViewModel {
                 }
             }
 
-            // Observe end-of-item using NotificationCenter async sequence
-            endObserverTask?.cancel()
-            endObserverTask = Task { [weak self] in
-                let notifications = NotificationCenter.default.notifications(
-                    named: AVPlayerItem.didPlayToEndTimeNotification,
-                    object: item
-                )
-                for await _ in notifications {
-                    guard let self, !Task.isCancelled else { return }
-                    self.handlePlaybackEnd()
-                }
-            }
-
             // Observe playback stalls and record them as Crashlytics non-fatals (bug #193).
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self] in
@@ -1270,8 +1238,8 @@ extension PlaybackViewModel {
         }
         itemObserverTask?.cancel()
         itemObserverTask = nil
-        endObserverTask?.cancel()
-        endObserverTask = nil
+        cancelStallRecovery()
+        cancelStartBudget()
         stallObserverTask?.cancel()
         stallObserverTask = nil
         durationObserverTask?.cancel()
