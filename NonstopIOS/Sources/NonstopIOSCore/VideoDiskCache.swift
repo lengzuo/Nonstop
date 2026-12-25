@@ -16,7 +16,7 @@ final class VideoDiskCache: @unchecked Sendable {
     // MARK: - Configuration
 
     static let maxBytes: Int = 20 * 1024 * 1024  // 20 MB; internal for tests
-    private let queue = DispatchQueue(label: "st.disk-cache", qos: .utility)
+    private let queue = DispatchQueue(label: "nonstop.disk-cache", qos: .utility)
     let cacheDir: URL  // internal for tests
 
     // MARK: - In-memory byte estimate
