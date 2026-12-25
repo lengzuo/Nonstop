@@ -206,4 +206,25 @@ final class AudioAndLandscapePlayerUITests: XCTestCase {
         XCTAssertTrue(fullScreenButton.waitForExistence(timeout: 5))
         XCTAssertGreaterThan(app.frame.height, app.frame.width)
     }
+
+    func testBackButtonInFullScreenReturnsToTheWatchPage() throws {
+        try waitForPlayer()
+        let fullScreenButton = app.buttons["player.fullScreenButton"].firstMatch
+        XCTAssertTrue(fullScreenButton.waitForExistence(timeout: 5))
+        fullScreenButton.tap()
+        XCTAssertTrue(app.buttons["player.exitFullScreenButton"].firstMatch.waitForExistence(timeout: 5))
+
+        let backButton = app.buttons["player.backButton"].firstMatch
+        XCTAssertTrue(backButton.waitForExistence(timeout: 5))
+        backButton.tap()
+
+        XCTAssertTrue(fullScreenButton.waitForExistence(timeout: 5), "Back must show the watch page")
+        XCTAssertGreaterThan(app.frame.height, app.frame.width)
+        let miniPlayerClose = app.buttons["miniPlayer.closeButton"].firstMatch
+        XCTAssertFalse(miniPlayerClose.exists, "Back must not close the watch page")
+
+        addTeardownBlock { @MainActor in Self.sharedApp.launch() }
+        backButton.tap()
+        XCTAssertTrue(miniPlayerClose.waitForExistence(timeout: 5), "Back on the watch page must minimize the player")
+    }
 }

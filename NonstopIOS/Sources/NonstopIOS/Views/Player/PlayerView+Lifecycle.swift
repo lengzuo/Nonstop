@@ -27,7 +27,7 @@ extension PlayerView {
                     swipeLog.notice(
                         "[PlayerView] backButton tapped — miniPlayerEnabled=\(store.settings.miniPlayerEnabled) presentation=\(String(describing: playerState.presentation))"
                     )
-                    if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
+                    goBack()
                     swipeLog.notice(
                         "[PlayerView] backButton — done, presentation=\(String(describing: playerState.presentation))")
                     #else
@@ -184,9 +184,7 @@ extension PlayerView {
                             },
                             onLongPressStart: { vm.beginHoldSpeed() },
                             onLongPressEnd: { vm.endHoldSpeed() },
-                            onSwipeDown: {
-                                store.settings.miniPlayerEnabled ? playerState.minimize() : playerState.stop()
-                            },
+                            onSwipeDown: { goBack() },
                             // Disabled during scrubbing so the Slider can claim touches uncontested.
                             // Also disabled when controls are visible so SwiftUI buttons (Menu, etc.)
                             // receive touches directly without UIKit gesture interference.
@@ -250,13 +248,8 @@ extension PlayerView {
                                         let dx = value.translation.width
                                         let dy = value.translation.height
                                         guard !isTransitioning, !vm.isScrubbing else { return }
-                                        // Swipe-down → minimize to mini-player (or stop if disabled)
                                         if dy > 50, abs(dy) > abs(dx) {
-                                            if store.settings.miniPlayerEnabled {
-                                                playerState.minimize()
-                                            } else {
-                                                playerState.stop()
-                                            }
+                                            goBack()
                                             return
                                         }
                                         guard abs(dx) > abs(dy) else { return }
@@ -921,7 +914,8 @@ extension PlayerView {
             channelDestination: $channelDestination,
             pipController: $pipController,
             isPiPActive: $isPiPActive,
-            isLandscapeLocked: $isLandscapeLocked
+            onBack: { goBack() },
+            onExitFullScreen: { exitFullScreen() }
         )
         #elseif os(tvOS)
         PlayerControlsOverlay(

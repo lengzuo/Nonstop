@@ -29,7 +29,8 @@ struct PlayerControlsOverlay: View {
     #if os(iOS)
     @Binding var pipController: AVPictureInPictureController?
     @Binding var isPiPActive: Bool
-    @Binding var isLandscapeLocked: Bool
+    let onBack: () -> Void
+    let onExitFullScreen: () -> Void
     @Environment(PlayerStateStore.self) private var playerState
     var vm: PlaybackViewModel { playerState.vm }
     #else
@@ -198,10 +199,7 @@ struct PlayerControlsOverlay: View {
 
                     #if os(iOS)
                     if !usesControlStrip {
-                        Button {
-                            isLandscapeLocked = false
-                            OrientationManager.shared.leaveLandscape()
-                        } label: {
+                        Button(action: onExitFullScreen) {
                             Image(systemName: AppSymbol.exitFullScreen)
                                 .font(.system(size: 18 * controlScale))
                                 .foregroundStyle(.white)
@@ -856,7 +854,7 @@ extension PlayerControlsOverlay {
         #else
         Button {
             #if os(iOS)
-            if store.settings.miniPlayerEnabled { playerState.minimize() } else { playerState.stop() }
+            onBack()
             #else
             vm.stop()
             withAnimation(.none) { dismiss() }

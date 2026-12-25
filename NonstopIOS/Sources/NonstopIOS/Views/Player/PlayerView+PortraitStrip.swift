@@ -10,7 +10,7 @@ extension PlayerView {
             seekForwardSeconds: store.settings.seekForwardSeconds,
             hasPrevious: vm.hasPrevious && !vm.isLoading,
             hasNext: vm.hasNext,
-            onBack: { leaveWatchPage() },
+            onBack: { goBack() },
             onPrevious: { vm.playPrevious() },
             onSeekBack: { vm.seekRelative(seconds: -Double(store.settings.seekBackSeconds)) },
             onSeekForward: { vm.seekRelative(seconds: Double(store.settings.seekForwardSeconds)) },
@@ -26,6 +26,24 @@ extension PlayerView {
     private func enterFullScreen() {
         isLandscapeLocked = true
         vm.showControls()
+    }
+
+    // On iPad the system can refuse a rotation request, so Back leaves full screen there only if the button locked it.
+    private var isFullScreen: Bool {
+        !usesControlStrip && (isLandscapeLocked || verticalSizeClass == .compact)
+    }
+
+    func goBack() {
+        if isFullScreen {
+            exitFullScreen()
+        } else {
+            leaveWatchPage()
+        }
+    }
+
+    func exitFullScreen() {
+        isLandscapeLocked = false
+        OrientationManager.shared.leaveLandscape()
     }
 
     private func leaveWatchPage() {
