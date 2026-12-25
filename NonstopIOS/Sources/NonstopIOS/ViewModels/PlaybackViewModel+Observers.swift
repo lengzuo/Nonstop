@@ -124,30 +124,52 @@ extension PlaybackViewModel {
                             }
                         }
                     } else if recoveryCount <= 3 {
-                        Task { @MainActor [weak self] in
-                            try? await Task.sleep(nanoseconds: 2_000_000_000)
-                            guard let self, !self.isPlaying, self.player.rate == 0,
-                                !self.isQualityChangePending, !self.isSwappingItem
-                            else { return }
-                            let seekT = self.currentTime
-                            playerLog.notice(
-                                "[rateObserver] recovery#\(recoveryCount): seeking to \(seekT)s to flush pipeline")
-                            self.player.seek(
-                                to: CMTime(seconds: seekT, preferredTimescale: 600),
-                                toleranceBefore: .zero,
-                                toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)
-                            ) { [weak self] _ in
-                                Task { @MainActor [weak self] in
-                                    guard let self, !self.isPlaying, self.player.rate == 0 else { return }
-                                    self.player.rate = Float(self.settings.playbackSpeed)
-                                    self.isPlaying = true
-                                    playerLog.notice(
-                                        "[rateObserver] recovery#\(recoveryCount): rate restored, isPlaying=true")
-                                }
-                            }
-                        }
+                        self.scheduleStallRecovery(attempt: recoveryCount)
                     }
                 }
+            }
+        }
+    }
+
+    func scheduleStallRecovery(attempt: Int) {
+        stallRecoveryTask?.cancel()
+        stallRecoveryTask = Task { [weak self] in
+            try? await Task.sleep(for: PlaybackTuning.stallRecoveryDelay)
+            guard let self, !Task.isCancelled, !self.isPlaying, self.player.rate == 0,
+                !self.isQualityChangePending, !self.isSwappingItem
+            else { return }
+            let seekT = self.currentTime
+            playerLog.notice("[rateObserver] recovery#\(attempt): seeking to \(seekT)s to flush pipeline")
+            _ = await self.player.seek(
+                to: CMTime(seconds: seekT, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: CMTime(seconds: 1, preferredTimescale: 600)
+            )
+            guard !Task.isCancelled, !self.isPlaying, self.player.rate == 0 else { return }
+            self.player.rate = Float(self.settings.playbackSpeed)
+            self.isPlaying = true
+            playerLog.notice("[rateObserver] recovery#\(attempt): rate restored, isPlaying=true")
+        }
+    }
+
+    func cancelStallRecovery() {
+        stallRecoveryTask?.cancel()
+        stallRecoveryTask = nil
+    }
+
+    /// Follows whichever item the player holds, so a stream path that swaps the item
+    /// needs no end observer of its own.
+    func setupItemEndObserver() {
+        itemEndObserver = NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: nil, queue: nil
+        ) { [weak self] notification in
+            guard let endedItem = notification.object as? AVPlayerItem else { return }
+            let endedItemID = ObjectIdentifier(endedItem)
+            Task { @MainActor [weak self] in
+                guard let self, self.parkedVideoId == nil,
+                    self.player.currentItem.map(ObjectIdentifier.init) == endedItemID
+                else { return }
+                self.handlePlaybackEnd()
             }
         }
     }

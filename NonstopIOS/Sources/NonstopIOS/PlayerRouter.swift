@@ -24,7 +24,6 @@ public final class PlayerRouter {
     private let settingsStore: SettingsStore
     private var lastAPI: InnerTubeAPI?
     private var avPlayerFallbackMarks = AVPlayerFallbackMarks()
-    private var startBudgetTask: Task<Void, Never>?
 
     public init(playerState: PlayerStateStore, tosState: TOSPlayerStateStore, settingsStore: SettingsStore) {
         self.playerState = playerState
@@ -39,7 +38,6 @@ public final class PlayerRouter {
     /// position — currently only honored by the TOS pipeline.
     public func open(video: Video, api: InnerTubeAPI, incognito: Bool = false, startTime: TimeInterval? = nil) {
         lastAPI = api
-        startBudgetTask?.cancel()
         let engine = engine(for: video)
         routerLog.notice(
             "[router] open id=\(video.id, privacy: .public) engine=\(String(describing: engine), privacy: .public)")
@@ -51,7 +49,7 @@ public final class PlayerRouter {
             if tosState.presentation != .hidden { tosState.stop() }
             playerState.vm.updateSettings(settingsStore.settings)
             playerState.play(video: video, startTime: startTime)
-            watchStartBudget(of: video)
+            playerState.vm.watchStartBudget()
         }
     }
 
@@ -77,14 +75,6 @@ public final class PlayerRouter {
             isTOSFallbackVideo: tosState.fallbackVideoId == video.id,
             isAVPlayerFallbackVideo: avPlayerFallbackMarks.contains(video.id)
         )
-    }
-
-    private func watchStartBudget(of video: Video) {
-        startBudgetTask = Task { [weak self] in
-            try? await Task.sleep(for: PlaybackTuning.avPlayerStartBudget)
-            guard !Task.isCancelled else { return }
-            self?.reopenInTOS(video: video, after: .startTimedOut)
-        }
     }
 
     private func reopenInTOS(video: Video, after failure: AVPlayerLoadFailure) {

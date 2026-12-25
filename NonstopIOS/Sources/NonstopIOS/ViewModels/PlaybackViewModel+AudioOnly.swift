@@ -199,19 +199,6 @@ extension PlaybackViewModel {
             }
         }
 
-        // BUG-010: observe the end of this item so autoplay-to-next works.
-        endObserverTask?.cancel()
-        endObserverTask = Task { [weak self] in
-            let notifications = NotificationCenter.default.notifications(
-                named: AVPlayerItem.didPlayToEndTimeNotification,
-                object: item
-            )
-            for await _ in notifications {
-                guard let self, !Task.isCancelled else { return }
-                self.handlePlaybackEnd()
-            }
-        }
-
         audioOnlyLog.notice("Audio-only: loaded \(url.absoluteString.prefix(80))")
         return true
     }
