@@ -36,7 +36,6 @@ cat >"$OUT/export_options.plist" <<'PLIST'
 <dict>
     <key>method</key><string>app-store-connect</string>
     <key>destination</key><string>upload</string>
-    <key>teamID</key><string>5A4JA438MW</string>
     <key>signingStyle</key><string>automatic</string>
     <key>uploadSymbols</key><true/>
     <key>manageAppVersionAndBuildNumber</key><false/>
