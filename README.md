@@ -1,82 +1,80 @@
 # Nonstop
 
-A native Swift/SwiftUI YouTube client for **iPhone**, **iPad**, **macOS**, and **Apple TV**.  
-Zero ads. SponsorBlock auto-skip. DeArrow community titles. Google sign-in. Up to 8K.
+A native Swift/SwiftUI YouTube client for **iPhone**, **iPad**, **Mac**, and **Apple TV**.  
+SponsorBlock skip. DeArrow community titles. Google sign-in. Background playback.
 
-[![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple)](https://apps.apple.com/us/app/free-tube-bdp/id6761388918) [![tvOS 17+](https://img.shields.io/badge/tvOS-17%2B-black?logo=apple)](https://apps.apple.com/us/app/free-tube-bdp/id6761388918) [![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple)](https://apps.apple.com/us/app/free-tube-bdp/id6761388918) [![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)](https://swift.org) [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=ko-fi&logoColor=white)](https://ko-fi.com/milikadelic)
-
-[![Download on the App Store](https://developer.apple.com/assets/elements/badges/download-on-the-app-store.svg)](https://apps.apple.com/us/app/free-tube-bdp/id6761388918)
-
-Inspired by the original [SmartTube Android app](https://github.com/yuliskov/SmartTube).
-
----
-
-## Screenshots
-
-<table>
-  <tr>
-    <td><img src="docs/screenshots/home.png" width="160"/></td>
-    <td><img src="docs/screenshots/subscriptions.png" width="160"/></td>
-    <td><img src="docs/screenshots/player.png" width="160"/></td>
-    <td><img src="docs/screenshots/player-menu.png" width="160"/></td>
-    <td><img src="docs/screenshots/settings.png" width="160"/></td>
-  </tr>
-</table>
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple) ![tvOS 17.6+](https://img.shields.io/badge/tvOS-17.6%2B-black?logo=apple) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple) ![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)
 
 ---
 
 ## Features
 
 ### Playback
-- Adaptive HLS and DASH streaming — up to 8K via AVPlayer; manual quality picker (144p → 4K)
-- DASH adaptive quality switching via `AVMutableComposition` — no black frames, audio preserved on every switch
-- Audio-only playback mode
-- Landscape playback with one-tap orientation lock (iPhone)
-- Picture-in-Picture (iOS)
-- Mini-player with background audio
-- Adjustable playback speed, seek interval, and sleep timer
-- Previous / next video navigation
-- Now Playing metadata on lock screen and Dynamic Island
 
-### Audio & Captions
-- Multi-track audio selection with a preferred-language setting (original, English, dubbed, and more)
-- Caption / subtitle track selection — language choice remembered across videos
+Nonstop has two players:
 
-### Content & Feeds
-- Home, Subscriptions, Shorts, History, Search, Playlists, Library
+- **YouTube embedded player** — the official YouTube IFrame player. YouTube controls the video quality and can show ads.
+- **AVPlayer** — plays the stream directly. Background playback, audio-only mode, and the quality picker (144p to 2160p) use this player.
+
+On iPhone and iPad, the app uses AVPlayer when background playback or audio-only mode is on, and changes to the other player if a video cannot start. On Mac, you choose the player in Settings. Apple TV always uses AVPlayer.
+
+- Picture in Picture and mini player
+- Queue, autoplay, loop, and shuffle
+- Playback speed, seek intervals, and sleep timer
+- Chapters (embedded player) and transcript (iPhone, iPad, and Mac)
+- Now Playing controls on the Lock Screen
+- Comments, Like and Dislike, and Stats for Nerds
+
+### Audio and captions
+
+- Audio track selection with a preferred language
+- Caption track selection, text size, and background; the app remembers the language
+
+### Feeds
+
+- Home, Subscriptions, Shorts, History, Search, Playlists, and Library
 - Local subscriptions — follow channels without a Google account
-- RSS channel feeds with background refresh and deduplication
-- iCloud sync for subscriptions, watch state, queue, and RSS feeds
-- Video publish date shown in search results and feed cards
+- RSS channel feeds, without duplicate videos
+- Filters for Shorts, watched videos, premieres, and blocked channels
+- Optional iCloud sync for subscriptions, RSS feeds, watch positions, and the queue (off by default)
 
-### Ad & Sponsor Blocking
-- Zero ads, no tracking
-- SponsorBlock — auto-skip with per-category controls and skip-button toast
-- DeArrow community titles and thumbnails
+### SponsorBlock and DeArrow
+
+- SponsorBlock — skip, show a skip button, or do nothing, for each category
+- DeArrow community titles and thumbnails (off by default)
 
 ### Integrations
-- Google OAuth sign-in (YouTube TV device-code flow)
-- Safari Web Extension — auto-redirects YouTube, Shorts, and Music links to Nonstop
-- Share Extension — share YouTube links from any app directly into Nonstop
-- Video downloads with live-activity progress; Downloads screen in Library
-- WatchTime reporting and Like / Dislike support
-- VPN / IP-block detection with a clear, non-retrying error banner
-- Comments, Stats for Nerds
 
-### Platforms
-- **iPhone & iPad** — iOS 17+
-- **macOS** — Mac Catalyst, macOS 14+ (Sonoma)
-- **Apple TV** — tvOS 17+, full Siri Remote / d-pad navigation
+- Google sign-in with a device code
+- Safari extension — opens YouTube, Shorts, and YouTube Music links in Nonstop (iPhone and iPad)
+- Share extension — sends YouTube links from other apps to Nonstop (iPhone and iPad)
+- Home Screen widget with videos from the Home page (iPhone and iPad)
+
+### Privacy
+
+- Firebase Analytics and Crashlytics are included; **Disable Analytics & Crash Reporting** in Settings turns them off
 
 ---
 
 ## Project Structure
 
 ```
-NonstopIOS/          Swift Package — core library (models, InnerTube API, SponsorBlock, views)
-NonstopApp/          Xcode project — app targets (iOS/iPadOS/macOS + Apple TV)
-Nonstop.xcworkspace/ Xcode workspace (references both above)
+NonstopIOS/              Swift Package
+  Sources/NonstopIOSCore/  models, YouTube API, SponsorBlock, stores
+  Sources/NonstopIOS/      SwiftUI views, view models, services
+NonstopApp/              Xcode project
+  Sources/, NonstopApp/    iPhone, iPad, and Mac app
+  Nonstop TV/              Apple TV app
+  ShareExtension/          Share extension
+  SafariExtension/         Safari extension
+  DownloadWidget/          Home Screen widget
+  UITests/                 UI tests
+Nonstop.xcworkspace/     Xcode workspace (references both above)
+docs/                    architecture, decisions, and how-to guides
+justfile                 build, test, and lint commands
 ```
+
+See [docs/architecture.md](docs/architecture.md) for the architecture and [docs/README.md](docs/README.md) for the full list of documents.
 
 ---
 
@@ -85,55 +83,26 @@ Nonstop.xcworkspace/ Xcode workspace (references both above)
 | Platform | Minimum |
 |---|---|
 | iOS / iPadOS | 17.0 |
-| macOS | 14.0 (Sonoma) |
-| tvOS | 17.0 |
+| macOS | 14.0 (Sonoma), native app |
+| tvOS | 17.6 |
 | Xcode | 16.0 |
 | Swift | 6.0 |
-
----
-
-## Getting Started
-
-```bash
-git clone https://github.com/milika/NonstopIOS
-cd NonstopIOS
-open Nonstop.xcworkspace
-```
-
-### Signing
-
-The project requires an Apple Developer Team ID and a Firebase `GoogleService-Info.plist` to build.  
-Copy `NonstopApp/Config/Secrets.xcconfig.example` to `NonstopApp/Config/Secrets.xcconfig` and fill in your Team ID:
-
-```
-DEVELOPMENT_TEAM = YOUR_TEAM_ID
-NONSTOP_TV_TEAM = YOUR_TEAM_ID
-```
-
-Add your own `GoogleService-Info.plist` to both `NonstopApp/NonstopApp/` (iOS) and `NonstopApp/Nonstop TV/` (tvOS) (create a free Firebase project at [console.firebase.google.com](https://console.firebase.google.com) — only Analytics and Crashlytics are used).  
-All of these files are gitignored (via glob rules matching any `GoogleService-Info.plist` or `Secrets.xcconfig`) and will never be committed; `setup.sh` installs them for you if you have access to the private config repo.
 
 ---
 
 ## Contributing
 
 Pull requests are welcome. See [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) for the checklist.  
-Please ensure `Secrets.xcconfig` and `GoogleService-Info.plist` are **never** included in a PR.
+Never include `Secrets.xcconfig` or `GoogleService-Info.plist` in a pull request.
 
 ---
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md) for a full version history.
-
----
-
-## Support
-
-If Nonstop is useful to you and you'd like to support its development, there's a [Ko-fi](https://ko-fi.com/milikadelic).
+See [CHANGELOG.md](CHANGELOG.md) for the version history.
 
 ---
 
 ## License
 
-[GPL-3.0](LICENSE)
+[GPL-3.0](LICENSE). Nonstop is a modified version of an earlier GPL-3.0 project.
