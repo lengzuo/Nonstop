@@ -250,7 +250,8 @@ public struct HomeView: View {
         .accessibilityIdentifier("chip.\(section.title)")
         .focused($focusedSection, equals: section)
         #else
-        return NightShiftChip(title: section.title, isSelected: isSelected, action: action)
+        return NightShiftChip(
+            title: section.title, isSelected: isSelected, identifier: "chip.\(section.title)", action: action)
         #endif
     }
 
@@ -288,10 +289,7 @@ public struct HomeView: View {
             if auth.isSignedIn || !homeVM.videos.isEmpty {
                 homeShelves
             } else {
-                VStack(spacing: 0) {
-                    continueWatchingRow
-                    homeSignedOutPrompt
-                }
+                ContinueWatchingPage(row: continueWatchingRow) { homeSignedOutPrompt }
             }
         } else if selectedSection.type == .channels {
             channelListFeed
@@ -374,7 +372,7 @@ public struct HomeView: View {
 
     // MARK: - Home feed  (subscriptions, or a substitute feed with a hint)
 
-    private var continueWatchingRow: some View {
+    private var continueWatchingRow: ContinueWatchingRow {
         ContinueWatchingRow(vm: continueWatchingVM, onSelect: { selectVideo($0, from: [$0]) })
     }
 
@@ -391,8 +389,7 @@ public struct HomeView: View {
     private var homeShelves: some View {
         Group {
             if homeVM.isLoading && homeVM.videos.isEmpty {
-                VStack(spacing: 0) {
-                    continueWatchingRow
+                ContinueWatchingPage(row: continueWatchingRow) {
                     ProgressView()
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

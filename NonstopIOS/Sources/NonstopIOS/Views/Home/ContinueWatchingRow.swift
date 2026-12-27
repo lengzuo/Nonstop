@@ -66,3 +66,22 @@ struct ContinueWatchingRow: View {
         #endif
     }
 }
+
+/// The row above content that fills the rest of the page. Scrolls when both do not fit, as in landscape.
+struct ContinueWatchingPage<Content: View>: View {
+    let row: ContinueWatchingRow
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { page in
+            ScrollView {
+                VStack(spacing: 0) {
+                    row
+                    content
+                }
+                .frame(minHeight: page.size.height)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+}
