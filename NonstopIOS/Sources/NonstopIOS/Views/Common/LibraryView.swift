@@ -12,7 +12,7 @@ public struct LibraryView: View {
     @Environment(BrowseViewModel.self) private var browseVM
     @Environment(\.innerTubeAPI) private var api
     @Environment(SettingsStore.self) private var store
-    @State private var selectedSection: LibrarySection = .subscriptions
+    @State private var selectedSection: LibrarySection = .history
     @State private var selectedVideo: Video?
     @State private var selectedPlaylist: Video?
     @State private var channelDestination: ChannelDestination?
@@ -28,8 +28,8 @@ public struct LibraryView: View {
     #endif
 
     enum LibrarySection: String, CaseIterable, Identifiable {
-        case subscriptions = "Subs"
         case history = "History"
+        case subscriptions = "Subs"
         case playlists = "Playlists"
         case rss = "RSS Feeds"
         case downloads = "Downloads"
@@ -38,7 +38,7 @@ public struct LibraryView: View {
         // Downloads saves to Photos library — not supported on tvOS, and compiled out of
         // App Store builds (guideline 5.2.3). Exclude the chip by hiding it from allCases.
         static var allCases: [LibrarySection] {
-            [.subscriptions, .history, .playlists, .rss]
+            [.history, .subscriptions, .playlists, .rss]
         }
         #endif
 
