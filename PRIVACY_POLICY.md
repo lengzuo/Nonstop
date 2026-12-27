@@ -1,10 +1,10 @@
 # Privacy Policy
 
-Last updated: May 03, 2026
+Last updated: December 27, 2026
 
 This Privacy Policy describes Our policies and procedures regarding Your use of the Service and tells You about Your privacy rights and how the law protects You.
 
-We believe in full transparency: **Nonstop does not collect, store, transmit, or share any personal data or usage data whatsoever.** This document exists to formally state that commitment and explain what it means for You.
+We believe in full transparency: **We do not collect any personal data or usage data.** The app does send requests directly from Your Device to YouTube and to the other services listed below. This document explains both.
 
 ## Interpretation and Definitions
 
@@ -17,8 +17,7 @@ The words whose initial letters are capitalized have meanings defined under the 
 For the purposes of this Privacy Policy:
 
 - **Application** refers to Nonstop, the software program provided by the Company.
-- **Company** (referred to as either "the Company", "We", "Us" or "Our" in this Privacy Policy) refers to Smart Tube BDP.
-- **Country** refers to: Serbia
+- **Company** (referred to as either "the Company", "We", "Us" or "Our" in this Privacy Policy) refers to the developer of Nonstop.
 - **Device** means any device that can access the Service such as a computer, a cell phone or a digital tablet.
 - **Personal Data** (or "Personal Information") is any information that relates to an identified or identifiable individual.
 - **Service** refers to the Application.
@@ -27,34 +26,41 @@ For the purposes of this Privacy Policy:
 
 ## Data We Do Not Collect
 
-**We do not collect any personal data.**
-
-Nonstop does not collect, store, transmit, or share any personal information or usage data. Specifically:
+**We do not collect any personal data.** We run no servers that receive data from the app. Specifically:
 
 - We do **not** collect Personal Data (such as names, email addresses, phone numbers, or any other identifiable information).
 - We do **not** collect Usage Data (such as IP addresses, device identifiers, browser type, browser version, or diagnostic data).
 - We do **not** use analytics, tracking, or telemetry of any kind.
-- We do **not** use third-party Service Providers that collect data on Our behalf.
-- We do **not** require account creation or login.
-- We do **not** serve advertisements or use advertising identifiers.
+- We do **not** require You to sign in. Google sign-in is optional.
+- We do **not** use advertising identifiers. YouTube's embedded player can show YouTube's own ads.
 
-The Service operates entirely on Your Device. No information about You or Your usage is ever sent to Us or any third party.
+## Services the App Connects To
+
+The app sends these requests directly from Your Device. We do not receive them. Each service sees Your IP address and handles data under its own privacy policy.
+
+- **YouTube and Google** — to show feeds, search, and play videos. If You sign in, requests include Your Google sign-in token, and watch history can be sent to Your YouTube account.
+- **SponsorBlock and DeArrow** (sponsor.ajay.app) — when these features are on, the app sends the ID of the video You watch. If You report an incorrect segment, it also sends a random ID made on Your Device.
+- **iCloud** — only if You turn on iCloud sync. Synced data is kept in Your own iCloud account.
+
+## Data Stored on Your Device
+
+Settings, local subscriptions, watch positions, and local history stay on Your Device, unless You turn on iCloud sync. Google sign-in tokens are kept in the Keychain.
 
 ### No Retention of Personal Data
 
-Because We do not collect any Personal Data, there is nothing to retain, transfer, or delete. You do not need to submit a data deletion request — there is simply no data held about You.
+We hold no data about You, so there is nothing for Us to retain or delete.
 
 ### No Transfer of Personal Data
 
-Since no Personal Data is collected, no transfer of Your Personal Data to any country, organization, or third party ever occurs.
+We hold no Personal Data, so We transfer none. The services listed above receive requests directly from Your Device.
 
 ### Security
 
-The Service does not transmit any data over the Internet on Your behalf. All processing occurs locally on Your Device.
+Requests to the services listed above use HTTPS.
 
 ## Children's Privacy
 
-Our Service does not address anyone under the age of 16. Since We do not collect any personal data from any users, We do not collect personal data from children under the age of 16 either. If You are a parent or guardian and You are aware that Your child has somehow provided Us with Personal Data, please contact Us so We can investigate. To Our knowledge, no such collection is technically possible given the design of the Service.
+Our Service does not address anyone under the age of 16. Since We do not collect any personal data from any users, We do not collect personal data from children under the age of 16 either. If You are a parent or guardian and You are aware that Your child has somehow provided Us with Personal Data, please contact Us so We can investigate.
 
 ## Links to Other Websites
 

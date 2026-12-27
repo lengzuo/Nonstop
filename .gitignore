@@ -48,12 +48,11 @@ fastlane/test_output
 *.mobileprovision
 AuthKey_*.p8
 
-# Private signing config (copy from NonstopIOSPrivate via setup.sh)
+# Private signing config
 **/Secrets.xcconfig
 !**/Secrets.xcconfig.example
-# Firebase config (copy from NonstopIOSPrivate via setup.sh)
+# Old Firebase config: no longer used, but a local copy can still hold keys
 **/GoogleService-Info.plist
-!**/GoogleService-Info.plist.example
 
 # Simulator
 *.app

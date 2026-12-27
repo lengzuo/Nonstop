@@ -25,10 +25,10 @@ DEC-3 keeps this unchanged and out of scope for the modernization program.
 ## Consequences
 
 - Good: removed an entire class of playback failures caused by CDN/geo blocks and BotGuard/PO-token
-  issues on iOS (CHANGELOG 4.5).
+  issues on iOS (old version 4.5).
 - Good: YouTube's own player owns ABR — no more manual quality-cascade logic needed on this path.
 - Bad: video quality/ABR on iOS is now controlled entirely by YouTube's player; the app's manual
-  quality picker and "max resolution" setting no longer apply on iOS (CHANGELOG 4.5, "Changed").
+  quality picker and "max resolution" setting no longer apply on iOS (old version 4.5).
 - Bad: WKWebView playback has its own limitations — no system Picture-in-Picture without a real
   user tap (see ADR-0007, and `docs/modernization` memory: WKWebView `evaluateJavaScript` has no
   user activation, so Swift-triggered PiP/fullscreen calls never work).
