@@ -406,3 +406,218 @@ final class HomeInteractionsUITests: XCTestCase {
         successAlert.buttons["OK"].tap()
     }
 }
+
+// MARK: - Continue Watching row
+
+extension HomeInteractionsUITests {
+
+    func testContinueWatchingCardResumesAtSavedPosition() throws {
+        try checkContinueWatchingResumes()
+    }
+
+    func testContinueWatchingWorksSignedOut() throws {
+        relaunch(adding: "--uitesting-sign-out")
+        try checkContinueWatchingResumes()
+        XCTAssertTrue(app.buttons["Sign In"].firstMatch.exists, "Home must show the sign-in prompt below the row")
+    }
+
+    func testContinueWatchingRowStaysAfterPullToRefresh() throws {
+        let watched = try watchVideoFromSearch(untilSecond: 8)
+        let card = continueWatchingCard(watched.videoId)
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "The row must show the watched video")
+        setFollowsChannel(true, of: card)
+        app.terminate()
+        app.launch()
+        guard UITestHelpers.waitForVideoCards(in: app, timeout: 30) != nil else {
+            try captureAndSkip("The followed channel gave no videos: the network is not available", in: app)
+        }
+        captureState("Continue Watching above the feed", in: app)
+
+        let start = card.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 400)))
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "A refresh must not remove the card")
+        XCTAssertTrue(card.isHittable, "The card must stay on screen after a refresh")
+        captureState("Continue Watching after refresh", in: app)
+        setFollowsChannel(false, of: card)
+    }
+
+    func testRemoveFromContinueWatchingRemovesCard() throws {
+        let watched = try watchVideoFromSearch(untilSecond: 8)
+        let card = continueWatchingCard(watched.videoId)
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "The row must show the watched video")
+        card.press(forDuration: 1.0)
+        let remove = app.buttons["Remove from Continue Watching"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5), "The context menu must have the Remove action")
+        captureState("Continue Watching context menu", in: app)
+        remove.tap()
+        XCTAssertTrue(card.waitForNonExistence(timeout: 5), "Remove must take the card out of the row")
+        captureState("Continue Watching after Remove", in: app)
+    }
+
+    func testContinueWatchingRowInLandscape() throws {
+        let watched = try watchVideoFromSearch(untilSecond: 8)
+        let card = continueWatchingCard(watched.videoId)
+        XCTAssertTrue(card.waitForExistence(timeout: 10), "The row must show the watched video")
+        addTeardownBlock { @MainActor in XCUIDevice.shared.orientation = .portrait }
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let window = app.windows.firstMatch
+        let isLandscape = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in window.frame.width > window.frame.height }, object: nil)
+        XCTAssertEqual(XCTWaiter().wait(for: [isLandscape], timeout: 5), .completed, "Home must rotate")
+        captureScreen("Continue Watching in landscape")
+        XCTAssertTrue(app.buttons["chip.Home"].firstMatch.isHittable, "The chip bar must stay on screen in landscape")
+        let cardAcceptsTaps = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "hittable == true"), object: card)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [cardAcceptsTaps], timeout: 5), .completed, "The card must be on screen in landscape")
+        let signIn = app.buttons["Sign In"].firstMatch
+        if signIn.exists {
+            UITestHelpers.scrollUntilVisible(
+                signIn, in: app.scrollViews.containing(.button, identifier: "Sign In").firstMatch)
+            captureScreen("Sign-in prompt in landscape")
+            XCTAssertTrue(signIn.isHittable, "The sign-in button must be reachable in landscape")
+        }
+    }
+
+    func testCurrentQueueRowOpensQueueFromPlaylists() throws {
+        // The app puts all the search results in the queue when the user opens one of them.
+        let watched = try watchVideoFromSearch(untilSecond: 8)
+        let chip = app.buttons["chip.Playlists"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "Home must have a Playlists chip")
+        UITestHelpers.scrollChipIntoView(
+            chip, in: app.descendants(matching: .any)["home.chipBar"].firstMatch, app: app)
+        chip.tap()
+        let row = app.descendants(matching: .any)["home.currentQueueRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 15), "Playlists must show the Current Queue row")
+        captureState("Current Queue row", in: app)
+        row.tap()
+        XCTAssertTrue(
+            app.buttons["Clear Queue"].firstMatch.waitForExistence(timeout: 5), "The row must open the queue")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["video.card.\(watched.videoId)"].firstMatch.waitForExistence(timeout: 5),
+            "The queue must have the opened video")
+        captureState("Current Queue", in: app)
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    /// Gives signed-out Home a feed: Home shows the videos of the channels followed on the device.
+    private func setFollowsChannel(_ follows: Bool, of card: XCUIElement) {
+        card.press(forDuration: 1.0)
+        app.buttons["Open Channel"].firstMatch.tap()
+        let button = app.buttons.matching(NSPredicate(format: "label IN {'Follow', 'Unfollow'}")).firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 20), "The channel page must have a Follow button")
+        if (button.label == "Follow") == follows { button.tap() }
+        let label = NSPredicate(format: "label == %@", follows ? "Unfollow" : "Follow")
+        let changed = XCTNSPredicateExpectation(predicate: label, object: button)
+        XCTAssertEqual(XCTWaiter().wait(for: [changed], timeout: 5), .completed, "The follow state must change")
+        app.navigationBars.buttons.firstMatch.tap()
+    }
+
+    private func relaunch(adding argument: String) {
+        let original = app.launchArguments
+        addTeardownBlock { @MainActor [app] in
+            app.terminate()
+            app.launchArguments = original
+            app.launch()
+        }
+        app.terminate()
+        app.launchArguments.append(argument)
+        app.launch()
+    }
+
+    private func captureScreen(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = "Screenshot: \(name)"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    private func checkContinueWatchingResumes() throws {
+        let watched = try watchVideoFromSearch(untilSecond: 20)
+        let row = app.scrollViews["feed.continueWatchingRow"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "Home must show the Continue Watching row")
+        let card = continueWatchingCard(watched.videoId)
+        XCTAssertTrue(card.waitForExistence(timeout: 5), "The row must show the watched video")
+        captureState("Continue Watching row", in: app)
+
+        let reopenedAt = Date()
+        XCTAssertTrue(UITestHelpers.openPlayer(from: card, in: app), "The card must open the player")
+        let resumed = try XCTUnwrap(waitForPlayback(atLeast: 1), "The video must play again")
+        let elapsed = Date().timeIntervalSince(reopenedAt)
+        captureState("Resumed at \(resumed) s, saved near \(watched.position) s", in: app)
+        XCTAssertGreaterThanOrEqual(resumed, watched.position - 2, "The video must resume at the saved position")
+        XCTAssertLessThanOrEqual(
+            Double(resumed), Double(watched.position) + elapsed + 15, "The video must not resume too far ahead")
+        closePlayer()
+    }
+
+    private func continueWatchingCard(_ videoId: String) -> XCUIElement {
+        // All parts of the card have this identifier. The thumbnail always reports that it is not hittable, and a
+        // tap near the channel name opens the channel, so use the duration badge.
+        app.staticTexts.matching(
+            NSPredicate(
+                format: "identifier == %@ AND label MATCHES '[0-9]+:[0-9]{2}:[0-9]{2}'",
+                "feed.continueWatchingCard.\(videoId)")
+        ).firstMatch
+    }
+
+    private func watchVideoFromSearch(untilSecond second: Int) throws -> (videoId: String, position: Int) {
+        search(for: "swift programming tutorial")
+        let longVideoBadge = app.staticTexts.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'video.card.' AND label MATCHES '[0-9]+:[0-9]{2}:[0-9]{2}'"))
+        let result = longVideoBadge.firstMatch
+        guard result.waitForExistence(timeout: 20) else {
+            try captureAndSkip("No video in the search results: the network is not available", in: app)
+        }
+        let videoId = String(result.identifier.dropFirst("video.card.".count))
+        XCTAssertTrue(UITestHelpers.openPlayer(from: result, in: app), "The search result must open the player")
+        let position = try XCTUnwrap(waitForPlayback(atLeast: second), "The video must play for \(second) s")
+        closePlayer()
+        UITestHelpers.tapTab(named: "Home", in: app)
+        selectHomeChip()
+        return (videoId, position)
+    }
+
+    private func selectHomeChip() {
+        let chip = app.buttons["chip.Home"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "Home must have a Home chip")
+        guard !chip.isSelected else { return }
+        UITestHelpers.scrollChipIntoView(
+            chip, in: app.descendants(matching: .any)["home.chipBar"].firstMatch, app: app)
+        chip.tap()
+    }
+
+    private func waitForPlayback(atLeast second: Int, timeout: TimeInterval = 90) -> Int? {
+        let time = app.staticTexts["player.currentTimeLabel"].firstMatch
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if time.waitForExistence(timeout: 1) {
+                // The controls hide by themselves, so the label can disappear before the read.
+                if let label = try? time.snapshot().label, let current = seconds(from: label), current >= second {
+                    return current
+                }
+            } else {
+                app.descendants(matching: .any)["player.videoSurface"].firstMatch.tap()
+            }
+        }
+        captureState("No playback", in: app)
+        return nil
+    }
+
+    private func seconds(from label: String) -> Int? {
+        let parts = label.split(separator: ":").map { Int($0) }
+        guard !parts.isEmpty, !parts.contains(nil) else { return nil }
+        return parts.compactMap { $0 }.reduce(0) { $0 * 60 + $1 }
+    }
+
+    private func closePlayer() {
+        let back = app.buttons["player.backButton"].firstMatch
+        if !back.waitForExistence(timeout: 1) {
+            app.descendants(matching: .any)["player.videoSurface"].firstMatch.tap()
+        }
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "The player must have a Back button")
+        back.tap()
+        let close = app.buttons["miniPlayer.closeButton"].firstMatch
+        if close.waitForExistence(timeout: 3) { close.tap() }
+    }
+}
