@@ -13,6 +13,7 @@ import SwiftUI
 public struct HomeView: View {
     @LazyState private var homeVM: HomeViewModel
     @LazyState private var sectionVM: BrowseViewModel
+    @LazyState private var continueWatchingVM: ContinueWatchingViewModel
     @Environment(AuthService.self) private var auth
     @Environment(SettingsStore.self) private var store
     @Environment(\.innerTubeAPI) private var api
@@ -71,6 +72,7 @@ public struct HomeView: View {
     public init(api: InnerTubeAPI) {
         _homeVM = LazyState(wrappedValue: HomeViewModel(api: api))
         _sectionVM = LazyState(wrappedValue: BrowseViewModel(api: api))
+        _continueWatchingVM = LazyState(wrappedValue: ContinueWatchingViewModel())
     }
 
     // MARK: - Body
@@ -141,6 +143,7 @@ public struct HomeView: View {
                 selectedSection = first
             }
         }
+        .task { await continueWatchingVM.load() }
         .task(id: auth.accessToken) {
             sectionVM.setSettingsProvider(store)
             await homeVM.updateAuthToken(auth.accessToken)
@@ -285,7 +288,10 @@ public struct HomeView: View {
             if auth.isSignedIn || !homeVM.videos.isEmpty {
                 homeShelves
             } else {
-                homeSignedOutPrompt
+                VStack(spacing: 0) {
+                    continueWatchingRow
+                    homeSignedOutPrompt
+                }
             }
         } else if selectedSection.type == .channels {
             channelListFeed
@@ -368,6 +374,10 @@ public struct HomeView: View {
 
     // MARK: - Home feed  (subscriptions, or a substitute feed with a hint)
 
+    private var continueWatchingRow: some View {
+        ContinueWatchingRow(vm: continueWatchingVM, onSelect: { selectVideo($0, from: [$0]) })
+    }
+
     private var subscribeHint: some View {
         Text("Subscribe to channels to fill Home", bundle: .module)
             .font(AppTheme.Typography.small)
@@ -381,8 +391,11 @@ public struct HomeView: View {
     private var homeShelves: some View {
         Group {
             if homeVM.isLoading && homeVM.videos.isEmpty {
-                ProgressView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 0) {
+                    continueWatchingRow
+                    ProgressView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
             } else {
                 let hideShorts = store.settings.hideShorts
                 let regularVideos = FeedFilter.mostRelevantSetting(store.settings).apply(to: homeVM.homeRegularVideos)
@@ -393,6 +406,7 @@ public struct HomeView: View {
                     #endif
                     ScrollView {
                         VStack(alignment: .leading, spacing: 0) {
+                            continueWatchingRow
                             if homeVM.showsSubscribeHint {
                                 subscribeHint
                             }
@@ -527,7 +541,7 @@ public struct HomeView: View {
                         sectionShortsRow(feed.pinnedShorts, paginationTrigger: feed.paginationTrigger)
                         #endif
                         if selectedSection.type == .playlists, queueVideosCount > 0 {
-                            currentQueueRow
+                            CurrentQueueRow(videosCount: queueVideosCount, onOpen: { selectedPlaylist = $0 })
                         }
                         ForEach(feed.rowGroups) { group in
                             if let title = group.title, !title.isEmpty {
@@ -635,42 +649,6 @@ public struct HomeView: View {
                 sectionVM.loadMoreIfNeeded(lastVideo: trigger)
             }
         }
-    }
-
-    @ViewBuilder private var currentQueueRow: some View {
-        HStack(spacing: AppTheme.Space.s3) {
-            Image(systemName: "list.number")
-                .font(AppTheme.Typography.h3)
-                .frame(width: AppTheme.Layout.minimumTouchTarget, height: AppTheme.Layout.minimumTouchTarget)
-                .foregroundStyle(AppTheme.Palette.accent)
-            VStack(alignment: .leading, spacing: AppTheme.Space.s1) {
-                Text("Current Queue")
-                    .font(AppTheme.Typography.bodyStrong)
-                    .foregroundStyle(AppTheme.Palette.text)
-                Text("\(queueVideosCount) video\(queueVideosCount == 1 ? "" : "s")")
-                    .font(AppTheme.Typography.small)
-                    .foregroundStyle(AppTheme.Palette.textSecondary)
-            }
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(AppTheme.Typography.small)
-                .foregroundStyle(AppTheme.Palette.textMuted)
-        }
-        .padding(.horizontal, AppTheme.Layout.pageMargin)
-        .padding(.vertical, AppTheme.Space.s2)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            selectedPlaylist = Video(
-                id: CurrentQueueStore.playlistID,
-                title: "Current Queue",
-                channelTitle: ""
-            )
-        }
-        .accessibilityIdentifier("home.currentQueueRow")
-        Rectangle()
-            .fill(AppTheme.Palette.border)
-            .frame(height: AppTheme.Layout.hairline)
-            .padding(.horizontal, AppTheme.Layout.pageMargin)
     }
 
     @ViewBuilder

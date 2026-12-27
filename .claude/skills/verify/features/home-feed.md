@@ -10,6 +10,7 @@ Home shows a chip bar and a grid of videos. Signed in, Home shows the subscripti
 - `home-paging` loads one more page when the user gets to the end, and shows `feed.loadingMore`, then `feed.noMoreVideos` or `feed.loadMoreFailed` with `feed.retryLoadMore`.
 - `home-subscribe-hint` shows `feed.subscribeHint` when a signed-in account has no subscription video.
 - `home-shorts-row` shows a row of Shorts that scrolls sideways.
+- `home-continue-watching` shows `feed.continueWatchingRow` with the unfinished videos, signed in or signed out. A card opens the player at the saved position.
 - `home-open-video` opens a card in the player.
 
 ## How to get to it (user POV)
@@ -42,5 +43,6 @@ Preconditions:
 - The simulator was signed out at generation, so `home-load` on a real account is not verified.
 - `--uitesting-signed-in` sets a flag only. Home then shows recommended or popular videos, never the subscriptions of an account.
 - The footer states have no journey yet. Add test methods to `HomeFeedAndSettingsUITests` for `feed.noMoreVideos`, `feed.loadMoreFailed` and `feed.subscribeHint`.
+- `home-continue-watching` has no journey yet. By hand: play a video for more than 5 seconds, close the player, and look for `feed.continueWatchingCard.<id>` with the time left.
 - A sideways swipe on the Shorts row must not change the chip. Assert the selected chip after the swipe.
 - Feeds are live data. Assert structure, not content.
