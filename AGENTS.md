@@ -53,7 +53,7 @@ SwiftLint custom rules are in `.swiftlint.yml`. The message of each rule names t
 | Do not read `currentTime` in a large view body; use a small child view | Review only |
 
 ## Gotchas
-- Fresh clone: copy `NonstopApp/Config/Secrets.xcconfig.example` to `Secrets.xcconfig` before `just build`. Both it and `GoogleService-Info.plist` are gitignored.
+- Fresh clone: copy `NonstopApp/Config/Secrets.xcconfig.example` to `Secrets.xcconfig` before `just build`. It is gitignored.
 - An app from `just build` has no entitlements, so each Keychain write fails with `-34018` and the sign-in is lost at restart. Use `just run-sim`.
 - `NonstopIOSCore` is not Foundation-only yet: a few files import SwiftUI, AVFoundation, JavaScriptCore, ActivityKit and Network. Do not add more.
 - The Simulator cannot decode VP9/AV1 and cannot run PiP; assert stream *selection* in tests, not decoding.
