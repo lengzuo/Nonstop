@@ -8,8 +8,8 @@ import Testing
 // Unit tests for the `preferH264` AppSettings property added in task #206.
 //
 // `PlaybackQualityManager.selectBestVideoFormat` behaviour (H.264 codec sorting) is
-// exercised via Xcode UI/integration tests — PlaybackQualityManager is in
-// NonstopIOS, not NonstopIOSCore.
+// exercised via Xcode UI/integration tests — PlaybackQualityManager imports NonstopIOS
+// which depends on FirebaseCrashlytics and cannot be built in the headless SPM test target.
 //
 // What is tested here (NonstopIOSCore only):
 //   1. AppSettings.preferH264 defaults to false.

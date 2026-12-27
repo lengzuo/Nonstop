@@ -84,7 +84,7 @@ Changed: `Views/RootView.swift`, `Views/ViewHelpers.swift`, `Views/Player/TOSPla
 
 ### Known problems of the environment
 
-- `just build` ends with a bundle identifier error (app `com.pehban.nonstop`, extensions with a different prefix). The cause is the owner's `project.pbxproj` change. Swift compiles.
+- `just build` ends with a bundle identifier error (app `com.pehban.nonstop`, extensions `com.void.smarttube.app.*`). The cause is the owner's `project.pbxproj` change. Swift compiles.
 - `swift test` does not build (see AGENTS.md). The unit tests in `WatchPageContentTests.swift` were never run.
 - No tool can touch the Simulator: Screen Recording permission is not granted. Do not work around this.
 

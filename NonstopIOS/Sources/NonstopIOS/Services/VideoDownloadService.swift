@@ -13,7 +13,7 @@ import Photos
 @preconcurrency import ActivityKit
 #endif
 
-private let downloadLog = AppLogger(category: "Download")
+private let downloadLog = CrashlyticsLogger(category: "Download")
 
 // MARK: - VideoDownloadService
 //

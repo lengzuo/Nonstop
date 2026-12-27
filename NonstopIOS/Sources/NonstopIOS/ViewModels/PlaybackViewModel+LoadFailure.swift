@@ -1,7 +1,7 @@
 import AVFoundation
 import NonstopIOSCore
 
-private let playerLog = AppLogger(category: "Player")
+private let playerLog = CrashlyticsLogger(category: "Player")
 
 /// Why the AVPlayer path could not start a video.
 public enum AVPlayerLoadFailure: Equatable, Sendable {

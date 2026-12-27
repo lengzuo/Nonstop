@@ -7,7 +7,7 @@ import SwiftUI
 import UIKit
 #endif
 
-private let controlsLog = AppLogger(category: "Player")
+private let controlsLog = CrashlyticsLogger(category: "Player")
 
 // MARK: - PlayerControlsOverlay
 //

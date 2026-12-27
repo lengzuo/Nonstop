@@ -202,7 +202,7 @@ struct ShortsEmbedPlayerViewModelTests {
         #expect(vm.videoEnded == false)
     }
 
-    // MARK: - TOSPlayerError.isFatal (regression guard for task #270)
+    // MARK: - TOSPlayerError.isFatal (regression guard for Firebase issue 8c362d98 / task #270)
     //
     // ShortsPlayerView.onChange(of: vm.playerError) calls advanceAfterError() only when
     // error.isFatal is true. These tests lock in which error codes auto-advance Shorts.

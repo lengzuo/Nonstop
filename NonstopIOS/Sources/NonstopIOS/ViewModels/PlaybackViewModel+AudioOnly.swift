@@ -6,7 +6,7 @@ import os
 import UIKit
 #endif
 
-private let audioOnlyLog = AppLogger(category: "AudioOnly")
+private let audioOnlyLog = CrashlyticsLogger(category: "AudioOnly")
 
 // MARK: - Audio-Only Playback Mode
 //

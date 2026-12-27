@@ -4,7 +4,9 @@ import os
 // MARK: - ViewModelLogger
 //
 // Foundation-only logger for ViewModels that live in NonstopIOSCore.
-// The NonstopIOS layer has its own AppLogger.
+// Matches the CrashlyticsLogger interface so moved ViewModels need only
+// a type-name substitution.  In production the NonstopIOS layer wires
+// up Crashlytics separately via its own CrashlyticsLogger.
 
 struct ViewModelLogger: Sendable {
     private let logger: Logger

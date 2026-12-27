@@ -3,6 +3,8 @@
 A native Swift/SwiftUI YouTube client for **iPhone**, **iPad**, **Mac**, and **Apple TV**.  
 SponsorBlock skip. DeArrow community titles. Google sign-in. Background playback.
 
+![iOS 17+](https://img.shields.io/badge/iOS-17%2B-black?logo=apple) ![tvOS 17.6+](https://img.shields.io/badge/tvOS-17.6%2B-black?logo=apple) ![macOS 14+](https://img.shields.io/badge/macOS-14%2B-black?logo=apple) ![Swift 6.0](https://img.shields.io/badge/Swift-6.0-orange?logo=swift)
+
 ---
 
 ## Features
@@ -50,7 +52,7 @@ On iPhone and iPad, the app uses AVPlayer when background playback or audio-only
 
 ### Privacy
 
-- No analytics, crash reporting, or telemetry. See [PRIVACY_POLICY.md](PRIVACY_POLICY.md)
+- Firebase Analytics and Crashlytics are included; **Disable Analytics & Crash Reporting** in Settings turns them off
 
 ---
 
@@ -88,6 +90,19 @@ See [docs/architecture.md](docs/architecture.md) for the architecture and [docs/
 
 ---
 
+## Contributing
+
+Pull requests are welcome. See [.github/PULL_REQUEST_TEMPLATE.md](.github/PULL_REQUEST_TEMPLATE.md) for the checklist.  
+Never include `Secrets.xcconfig` or `GoogleService-Info.plist` in a pull request.
+
+---
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for the version history.
+
+---
+
 ## License
 
-[GPL-3.0](LICENSE). Nonstop is a modified version of an earlier GPL-3.0 project. Modified since December 13, 2026.
+[GPL-3.0](LICENSE). Nonstop is a modified version of an earlier GPL-3.0 project.

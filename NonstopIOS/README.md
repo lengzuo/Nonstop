@@ -90,6 +90,8 @@ NonstopIOS/
 ### 1. Open in Xcode
 
 ```bash
+git clone https://github.com/lengzuo/Nonstop
+cd Nonstop
 open Nonstop.xcworkspace
 ```
 

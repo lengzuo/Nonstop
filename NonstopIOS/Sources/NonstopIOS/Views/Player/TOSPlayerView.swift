@@ -204,7 +204,7 @@ public struct TOSPlayerView: View {
         // On iOS, `tosState.vm` can become nil (TOSPlayerStateStore.stop()) while
         // this view is still mounted during a dismiss-animation. Guard here and
         // render a black placeholder in that case — avoids a force-unwrap crash
-        // (#259) in the AX-label overlay and everywhere else below.
+        // (Crashlytics #259) in the AX-label overlay and everywhere else below.
         //
         // NOTE: there is intentionally NO on-screen back/close button here anymore —
         // every attempt at one (an "X" close button, then a back-chevron button)

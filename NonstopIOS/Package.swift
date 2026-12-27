@@ -18,6 +18,13 @@ let package = Package(
         // SwiftUI UI layer (iOS/iPadOS/macOS).
         .library(name: "NonstopIOS", targets: ["NonstopIOS"]),
     ],
+    dependencies: [
+        .package(
+            url: "https://github.com/firebase/firebase-ios-sdk",
+            from: "12.0.0"
+        ),
+
+    ],
     targets: [
         // MARK: Core – iOS, macOS (Foundation only)
         .target(
@@ -29,7 +36,10 @@ let package = Package(
         // MARK: UI – iOS/iPadOS/macOS (SwiftUI)
         .target(
             name: "NonstopIOS",
-            dependencies: ["NonstopIOSCore"],
+            dependencies: [
+                "NonstopIOSCore",
+                .product(name: "FirebaseCrashlytics", package: "firebase-ios-sdk"),
+            ],
             path: "Sources/NonstopIOS",
             resources: [
                 .process("Localizable.xcstrings"),

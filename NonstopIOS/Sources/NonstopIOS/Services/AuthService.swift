@@ -7,7 +7,7 @@ import os
 import WebKit
 #endif
 
-let authLog = AppLogger(category: "Auth")
+let authLog = CrashlyticsLogger(category: "Auth")
 
 // MARK: - AuthService
 //

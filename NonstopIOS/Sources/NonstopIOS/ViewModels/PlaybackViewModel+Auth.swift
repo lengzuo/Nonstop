@@ -2,7 +2,7 @@ import Foundation
 import NonstopIOSCore
 import os
 
-private let playerLog = AppLogger(category: "Player")
+private let playerLog = CrashlyticsLogger(category: "Player")
 
 // MARK: - Auth Token
 
