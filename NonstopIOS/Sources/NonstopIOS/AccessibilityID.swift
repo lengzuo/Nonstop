@@ -7,6 +7,9 @@ enum AccessibilityID {
         static let loadMoreFailed = "feed.loadMoreFailed"
         static let retryLoadMore = "feed.retryLoadMore"
         static let subscribeHint = "feed.subscribeHint"
+        static let currentQueueRow = "home.currentQueueRow"
+        static let continueWatchingRow = "feed.continueWatchingRow"
+        static func continueWatchingCard(_ videoId: String) -> String { "feed.continueWatchingCard.\(videoId)" }
     }
 
     enum WatchPage {

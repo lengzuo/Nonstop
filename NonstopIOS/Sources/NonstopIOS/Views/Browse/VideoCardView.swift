@@ -39,6 +39,9 @@ public struct VideoCardView: View {
     /// Pass `"WL"` when inside the Watch Later playlist so the context menu shows
     /// "Remove from Watch Later" instead of "Save to Watch Later".
     public var currentPlaylistId: String? = nil
+    /// Set only in the Continue Watching row: shows the time left and the Remove action.
+    var continueWatching: ContinueWatchingItem?
+    var onRemoveFromContinueWatching: (() -> Void)?
     /// Called when the user taps/selects the card on tvOS (via `.onTapGesture`).
     /// iOS call sites continue using their own tap handlers; this is only invoked
     /// from the `#else` (tvOS) modifier block below.
@@ -66,7 +69,7 @@ public struct VideoCardView: View {
     #endif
 
     private var effectiveProgress: Double? {
-        localProgress ?? video.watchProgress
+        continueWatching?.watchedFraction ?? localProgress ?? video.watchProgress
     }
 
     /// #125: falls back to `video.playlistId` when the caller doesn't explicitly pass
@@ -82,6 +85,15 @@ public struct VideoCardView: View {
         self.compact = compact
         self.currentPlaylistId = currentPlaylistId
         self.onSelect = onSelect
+    }
+
+    init(
+        video: Video, continueWatching: ContinueWatchingItem,
+        onRemoveFromContinueWatching: @escaping () -> Void, onSelect: @escaping () -> Void
+    ) {
+        self.init(video: video, onSelect: onSelect)
+        self.continueWatching = continueWatching
+        self.onRemoveFromContinueWatching = onRemoveFromContinueWatching
     }
 
     // MARK: - Shared card content (tasks + context menu)
@@ -148,6 +160,15 @@ public struct VideoCardView: View {
         }
         #endif
         .contextMenu {
+            if let onRemoveFromContinueWatching {
+                Button(role: .destructive, action: onRemoveFromContinueWatching) {
+                    Label {
+                        Text("Remove from Continue Watching", bundle: .module)
+                    } icon: {
+                        Image(systemName: AppSymbol.removeCircle)
+                    }
+                }
+            }
             #if !os(tvOS)
             if let shareURL = video.shareURL {
                 ShareLink(item: shareURL) {
@@ -462,7 +483,11 @@ public struct VideoCardView: View {
                     .accessibilityIdentifier("video.card.channelName")
                 HStack(spacing: AppTheme.Space.s1) {
                     let vc = video.formattedViewCount
-                    if !vc.isEmpty { Text(vc) }
+                    if let continueWatching {
+                        Text("\(continueWatching.remainingText) left", bundle: .module)
+                    } else if !vc.isEmpty {
+                        Text(vc)
+                    }
                 }
                 .font(AppTheme.Typography.small)
                 .foregroundStyle(AppTheme.Palette.textMuted)
@@ -618,42 +643,6 @@ public struct VideoCardView: View {
             .foregroundStyle(AppTheme.Palette.text)
             .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xSmall))
             .padding(AppTheme.Space.s1)
-    }
-
-    private var uploadDateLabel: String? {
-        guard !video.isLive else { return nil }
-        // Upcoming/scheduled: show when the stream starts instead of an upload date.
-        if video.isUpcoming {
-            guard let date = video.publishedAt else { return nil }
-            let cal = Calendar.current
-            let time = date.formatted(date: .omitted, time: .shortened)
-            if cal.isDateInToday(date) {
-                return "Scheduled: Today, \(time)"
-            }
-            if cal.isDateInTomorrow(date) {
-                return "Scheduled: Tomorrow, \(time)"
-            }
-            return "Scheduled: \(date.formatted(date: .abbreviated, time: .shortened))"
-        }
-        guard let date = video.publishedAt else { return nil }
-        let now = Date()
-        let elapsed = now.timeIntervalSince(date)
-        if elapsed < 86_400 { return "Today" }
-        let days = Int(elapsed / 86_400)
-        // For recent videos (<7 days) always compute fresh relative label — avoids
-        // showing a stale "2 hours ago" from a cached `publishedTimeText`.
-        if days < 7 { return days == 1 ? "1 day ago" : "\(days) days ago" }
-        // For older videos, prefer the raw API text (e.g. "2 years ago", "3 months ago").
-        // Formatting an approximate publishedAt as "May 12" looks precise but can be weeks off.
-        if let raw = video.publishedTimeText, !raw.isEmpty {
-            let cleaned = SharedParsers.streamPrefix.removingMatches(in: raw).trimmingCharacters(in: .whitespaces)
-            if !cleaned.isEmpty { return cleaned }
-        }
-        // Fallback: format the computed Date (exact for RSS feed videos, approximate for others).
-        let sameYear = Calendar.current.component(.year, from: date) == Calendar.current.component(.year, from: now)
-        return sameYear
-            ? date.formatted(.dateTime.month(.abbreviated).day())
-            : date.formatted(.dateTime.month(.abbreviated).year())
     }
 
     private var liveBadge: some View {

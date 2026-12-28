@@ -59,6 +59,9 @@ public actor VideoStateStore: UserDefaultsBackedStore {
         states[videoId]
     }
 
+    /// All saved states, by video ID.
+    public func allStates() -> [String: State] { states }
+
     /// Persists watch position. Automatically prunes entries near the start
     /// (< 5 s) or near the end (> 95 %) — mirrors Android's RESTORE_POSITION_PERCENTS.
     public func save(videoId: String, position: TimeInterval, duration: TimeInterval) {
@@ -86,6 +89,7 @@ public actor VideoStateStore: UserDefaultsBackedStore {
     func afterPersist() {
         let value = states
         Task { await iCloudSyncManager.shared.push(.videoState, value) }
+        Task { @MainActor in NotificationCenter.default.post(name: .videoStateDidChange, object: nil) }
     }
 
     // MARK: - Persistence
