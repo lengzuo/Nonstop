@@ -90,7 +90,7 @@ final class TVLibraryUITests: XCTestCase {
         XCTAssertTrue(chipBar.exists, "library.chipBar must exist after openLibrary()")
     }
 
-    /// The History chip must be reachable via one right-press in the chip bar.
+    /// The History chip must be the default chip and focusable without right presses.
     func testHistorySegmentFocusable() throws {
         let historyChip = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'library.chip.history'"))
@@ -98,13 +98,13 @@ final class TVLibraryUITests: XCTestCase {
         guard historyChip.waitForExistence(timeout: 5) else {
             try captureAndSkip("library.chip.history not found in accessibility tree", in: app)
         }
-        selectChip(rightPresses: 1)
+        selectChip(rightPresses: 0)
         XCTAssertTrue(chipBar.exists, "library.chipBar must still exist after selecting History chip")
     }
 
     /// After selecting History, the section must show video cards or remain on the Library screen.
     func testHistoryShowsFeedOrEmptyState() throws {
-        selectChip(rightPresses: 1)
+        selectChip(rightPresses: 0)
         // Either video cards appear, or the chip bar is still present (empty state still on Library screen).
         let hasCards = videoCardsPresent(timeout: 8)
         if !hasCards && !chipBar.exists {
@@ -115,7 +115,7 @@ final class TVLibraryUITests: XCTestCase {
         XCTAssertTrue(hasCards || chipBar.exists, "History section must show content or remain on the Library screen")
     }
 
-    /// The Subscriptions chip must be the default chip and focusable without right presses.
+    /// The Subscriptions chip must be reachable via one right-press in the chip bar.
     func testSubscriptionsSegmentFocusable() throws {
         let subsChip = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'library.chip.subscriptions'"))
@@ -123,7 +123,7 @@ final class TVLibraryUITests: XCTestCase {
         guard subsChip.waitForExistence(timeout: 5) else {
             try captureAndSkip("library.chip.subscriptions not found in accessibility tree", in: app)
         }
-        selectChip(rightPresses: 0)
+        selectChip(rightPresses: 1)
         XCTAssertTrue(chipBar.exists, "library.chipBar must still exist after selecting Subscriptions chip")
     }
 
@@ -136,7 +136,7 @@ final class TVLibraryUITests: XCTestCase {
         if signInButton.waitForExistence(timeout: 3) {
             // Navigate briefly to Settings to check; but simpler: just open Subscriptions and check.
         }
-        selectChip(rightPresses: 0)
+        selectChip(rightPresses: 1)
         let hasCards = videoCardsPresent(timeout: 12)
         if !hasCards && !chipBar.exists {
             try captureAndSkip(
