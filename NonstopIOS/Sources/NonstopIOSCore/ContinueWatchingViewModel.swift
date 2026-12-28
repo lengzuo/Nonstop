@@ -27,23 +27,31 @@ public struct ContinueWatchingItem: Identifiable, Equatable, Sendable {
 //
 // The "Continue Watching" row of the Home tab. `LocalWatchHistoryStore` gives the videos and
 // their order, and `VideoStateStore` gives the positions. A finished video has no saved position,
-// so it leaves the row. The row does not depend on the feed, so a feed refresh does not change it.
+// so it leaves the row. A video that the user did not watch for `maxAge` leaves the row too, but
+// keeps its position, so it still resumes from History. The row does not depend on the feed, so a feed refresh does not change it.
 
 @MainActor
 @Observable
 public final class ContinueWatchingViewModel {
 
     public static let maxItems = 15
+    /// 30 days.
+    public static let maxAge: TimeInterval = 30 * 24 * 60 * 60
 
     private var positions: [String: VideoStateStore.State] = [:]
 
     private let history: LocalWatchHistoryStore
     private let states: VideoStateStore
+    private let now: () -> Date
     private let observers = NotificationObservers()
 
-    public init(history: LocalWatchHistoryStore = .shared, states: VideoStateStore = .shared) {
+    public init(
+        history: LocalWatchHistoryStore = .shared, states: VideoStateStore = .shared,
+        now: @escaping () -> Date = { Date() }
+    ) {
         self.history = history
         self.states = states
+        self.now = now
         observers.observe(.videoStateDidChange) { [weak self] _ in
             Task { await self?.load() }
         }
@@ -54,9 +62,11 @@ public final class ContinueWatchingViewModel {
 
     /// Most recently watched first.
     public var items: [ContinueWatchingItem] {
+        let oldest = now().addingTimeInterval(-Self.maxAge)
         let unfinished = history.entries.lazy.compactMap { [positions] entry -> ContinueWatchingItem? in
             let video = entry.video
-            guard !video.isShort, !video.isLive, let state = positions[video.id] else { return nil }
+            guard !video.isShort, !video.isLive, let state = positions[video.id], state.timestamp >= oldest
+            else { return nil }
             return ContinueWatchingItem(
                 video: video, position: state.position, watchedFraction: state.watchedFraction)
         }

@@ -23,8 +23,9 @@ struct ContinueWatchingTests {
         await states.save(videoId: id, position: position, duration: duration)
     }
 
-    private func loadedViewModel() async -> ContinueWatchingViewModel {
-        let vm = ContinueWatchingViewModel(history: history, states: states)
+    private func loadedViewModel(daysLater: Double = 0) async -> ContinueWatchingViewModel {
+        let vm = ContinueWatchingViewModel(
+            history: history, states: states, now: { Date(timeIntervalSinceNow: daysLater * 24 * 60 * 60) })
         await vm.load()
         return vm
     }
@@ -57,6 +58,36 @@ struct ContinueWatchingTests {
     func capsItems() async {
         for index in 0..<(ContinueWatchingViewModel.maxItems + 3) { await watch("v\(index)", position: 100) }
         #expect(await loadedViewModel().items.count == ContinueWatchingViewModel.maxItems)
+    }
+
+    @Test("Shows a video for 30 days after the user last watched it")
+    func showsRecentVideo() async {
+        await watch("a", position: 100)
+        #expect(await loadedViewModel(daysLater: 29).items.map(\.id) == ["a"])
+    }
+
+    @Test("After 30 days a video leaves the row and keeps its position and history entry")
+    func hidesOldVideo() async {
+        await watch("a", position: 100)
+        #expect(await loadedViewModel(daysLater: 31).items.isEmpty)
+        #expect(await states.state(for: "a")?.position == 100)
+        #expect(history.videos.map(\.id) == ["a"])
+    }
+
+    @Test("Watching an old video again puts it back in the row")
+    func watchingAgainShowsVideo() async throws {
+        let old = VideoStateStore.State(position: 100, watchedFraction: 0.1, daysAgo: 40)
+        let suite = "test-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defaults.set(try JSONEncoder().encode(["a": old]), forKey: VideoStateStore.defaultsKey)
+        let states = VideoStateStore(suiteName: suite)
+        history.record(Video(id: "a", title: "a", channelTitle: "Chan"))
+        let vm = ContinueWatchingViewModel(history: history, states: states)
+        await vm.load()
+        #expect(vm.items.isEmpty)
+        await states.save(videoId: "a", position: 200, duration: 1_000)
+        await vm.load()
+        #expect(vm.items.map(\.id) == ["a"])
     }
 
     @Test("Remove forgets the position and keeps the history entry")
@@ -102,5 +133,12 @@ struct ContinueWatchingTests {
         await states.save(videoId: "a", position: 100, duration: 1_000)
         var iterator = changes.makeAsyncIterator()
         #expect(await iterator.next() != nil)
+    }
+}
+
+extension VideoStateStore.State {
+    fileprivate init(position: TimeInterval, watchedFraction: Double, daysAgo: Double) {
+        self.init(position: position, watchedFraction: watchedFraction)
+        timestamp = Date(timeIntervalSinceNow: -daysAgo * 24 * 60 * 60)
     }
 }

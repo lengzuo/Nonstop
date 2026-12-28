@@ -101,6 +101,7 @@ The "Continue Watching" row at the top of Home. It uses on-device data only, so 
 
 - `LocalWatchHistoryStore` gives the videos and their order. `VideoStateStore` gives the positions. A video needs both.
 - Shorts, live streams and finished videos are not in the row. The maximum is `maxItems`.
+- A video that the user did not watch for `maxAge` (30 days) is not in the row. Its position stays, so it still resumes from History.
 - `VideoStateStore` posts `.videoStateDidChange` after each save or clear, and the row loads the positions again.
 - "Remove from Continue Watching" and "Not Interested" clear the position. The video stays in History.
 - The row is hidden when Watch History is not enabled.
