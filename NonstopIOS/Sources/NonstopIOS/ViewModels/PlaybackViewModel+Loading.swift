@@ -7,7 +7,7 @@ import UIKit
 import MediaPlayer
 #endif
 
-private let playerLog = CrashlyticsLogger(category: "Player")
+private let playerLog = AppLogger(category: "Player")
 
 // MARK: - Load Video Lifecycle
 
@@ -32,12 +32,11 @@ extension PlaybackViewModel {
         // If the exact same video is already being loaded, ignore the duplicate call.
         // SwiftUI can trigger load() multiple times during a single navigation (e.g.
         // selectedVideo binding re-evaluated while a queue autoplay is in flight).
-        // Each duplicate spawns its own loadAsync → its own Crashlytics event storm.
+        // Each duplicate spawns its own loadAsync → its own burst of log entries.
         if currentVideo?.id == video.id, isLoading {
             playerLog.notice("[load] already loading \(video.id) — ignoring duplicate call")
             return
         }
-        CrashlyticsLogger.setVideoContext(id: video.id, title: video.title)
         // Cancel any previous in-flight load so we never have two concurrent API
         // fetches for the same (or different) video running at the same time.
         loadTask?.cancel()
@@ -300,7 +299,7 @@ extension PlaybackViewModel {
         // fire after the PlayerView has been removed from the SwiftUI hierarchy.
         // Without this, exhaustiveRetry callbacks crash with "No Observable object of
         // type SettingsStore found" when a sub-view rebuilds after dismiss.
-        // Firebase: a013be1c (EXC_BREAKPOINT in EnvironmentValues.subscript.getter).
+        // Crash: EXC_BREAKPOINT in EnvironmentValues.subscript.getter.
         loadTask?.cancel()
         loadTask = nil
         exhaustiveRetryTask?.cancel()
@@ -310,7 +309,6 @@ extension PlaybackViewModel {
         // escalation) — it was never invalidated outside deinit, so it kept firing
         // after suspend() and undoing the cancellation above, recreating the same
         // crash task-190 was supposed to have fixed. Re-established in resume().
-        // Firebase: a013be1c, regressed June 8 in 4.4(2) — still happening in 4.6.
         rateObserver?.invalidate()
         rateObserver = nil
         #if canImport(WebKit)
@@ -506,7 +504,7 @@ extension PlaybackViewModel {
                                     "AVPlayerItemPlaybackStalled at t=\(t)s (stall #\(self.stallCount))"
                             ]
                         )
-                        playerLog.recordNonFatal(
+                        playerLog.recordFailure(
                             stallError,
                             userInfo: [
                                 "video_id": self.currentVideo?.id ?? "unknown",
@@ -575,8 +573,8 @@ extension PlaybackViewModel {
             // Check VideoPreloadCache for all data types. Fresh hits skip the network
             // call entirely; partial hits fill only the missing pieces in parallel.
             let cached = await VideoPreloadCache.shared.consume(videoId: video.id)
-            // Log the full cache verdict as a single breadcrumb so wrong-video / prefetch-race
-            // scenarios are immediately visible in Firebase reports.
+            // Log the full cache verdict as a single line so wrong-video / prefetch-race
+            // scenarios are immediately visible in the log.
             let cacheVerdict =
                 "playerInfo=\(cached.playerInfo != nil) nextInfo=\(cached.nextInfo != nil) sponsor=\(cached.sponsorSegments != nil) endCards=\(cached.endCards != nil) tracking=\(cached.trackingURLs != nil) complete=\(cached.isComplete)"
             if cached.playerInfo != nil {
@@ -647,7 +645,7 @@ extension PlaybackViewModel {
                         // including the TV-authenticated path (an authenticated request
                         // carries the same blocked IP and will fail too). Throw immediately
                         // so the error banner appears with the specific VPN message and
-                        // without a "Try Again" button. Suppress Crashlytics recording —
+                        // without a "Try Again" button. Suppress failure logging —
                         // this is a user-side network condition, not an app bug.
                         playerLog.error("⚠️ iOS client detected IP block — reason: \(reason)")
                         throw error
@@ -902,7 +900,7 @@ extension PlaybackViewModel {
                             self.lastSuccessfulStreamType = isHLS ? "primaryHLS" : "primaryDirect"
                         }
                         if elapsedMs > 4_000 {
-                            CrashlyticsLogger.recordSlowVideoLoad(
+                            AppLogger.recordSlowVideoLoad(
                                 videoId: self.currentVideo?.id ?? "unknown",
                                 elapsedMs: elapsedMs,
                                 streamType: self.lastSuccessfulStreamType,
@@ -995,7 +993,7 @@ extension PlaybackViewModel {
                 }
             }
 
-            // Observe playback stalls and record them as Crashlytics non-fatals (bug #193).
+            // Observe playback stalls and log them as failures (bug #193).
             stallObserverTask?.cancel()
             stallObserverTask = Task { @MainActor [weak self] in
                 let notifications = NotificationCenter.default.notifications(
@@ -1017,7 +1015,7 @@ extension PlaybackViewModel {
                                 "AVPlayerItemPlaybackStalled at t=\(t)s (stall #\(self.stallCount))"
                         ]
                     )
-                    playerLog.recordNonFatal(
+                    playerLog.recordFailure(
                         stallError,
                         userInfo: [
                             "video_id": self.currentVideo?.id ?? "unknown",
@@ -1119,14 +1117,13 @@ extension PlaybackViewModel {
             // so fallback clients (WKWebView, TVEmbedded, WebSafari) can try without
             // the broken auth token. Only applies when signed-in — unsigned users
             // hitting truly age-restricted content get the error immediately.
-            // Firebase: 0edf6a2f (AutoDiagnostic(1)) + db9e0581 (APIError(6)).
             //
             // httpError(403) from the authenticated TV client is the same class of failure:
             // a stale/expired auth token causes YouTube to return a raw HTTP 403 (no JSON
             // body) instead of a LOGIN_REQUIRED playabilityStatus. Since signInRequired
             // detection requires a parseable body, these arrive here as httpError(403).
             // Route them to exhaustiveRetry too — unauthenticated fallback clients may
-            // succeed without the broken token. Firebase: 5f445659 (APIError(0) HTTP 403).
+            // succeed without the broken token. Seen as APIError(0) HTTP 403.
             let shouldRetryWithFallback: Bool
             if let apiErr = error as? APIError {
                 switch apiErr {

@@ -657,9 +657,9 @@ final class TOSPlayerViewModel: NSObject {
     /// HLS proxy). Nobody syncs the other way, so the TOS IFrame — which uses
     /// `WKWebsiteDataStore.default()` — has been silently running without cookies
     /// since the TOS port landed (e4e7086). Confirmed on the test simulator:
-    /// `Library/Cookies/com.void.smarttube.app.binarycookies` has 9 youtube.com
+    /// `Library/Cookies/<bundle id>.binarycookies` has 9 youtube.com
     /// cookies including `__Secure-YT_TVFAS` (12 chars) and `__Secure-YT_DERP`
-    /// (16 chars), but `Library/WebKit/com.void.smarttube.app/WebsiteData/`
+    /// (16 chars), but `Library/WebKit/<bundle id>/WebsiteData/`
     /// has only the `origin` index files, zero cookie files.
     ///
     /// Implementation notes:

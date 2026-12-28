@@ -2,7 +2,7 @@ import XCTest
 
 // MARK: - OrientationCrashRegressionUITests
 //
-// Regression test for Crashlytics issue 1bce7ef11c47da56fe887213f0d7a652:
+// Regression test for the orientation crash:
 // EXC_BREAKPOINT in OrientationManager.requestGeometryUpdate(_:) error handler.
 //
 // Root cause: The error handler closure `{ error in ... }` inherited @MainActor

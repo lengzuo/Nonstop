@@ -2,7 +2,7 @@ import AVFoundation
 import NonstopIOSCore
 import os
 
-private let qualityLog = CrashlyticsLogger(category: "Quality")
+private let qualityLog = AppLogger(category: "Quality")
 
 // MARK: - Stream Format / HLS Quality Selection (thin wrapper — logic lives in PlaybackQualityManager)
 
