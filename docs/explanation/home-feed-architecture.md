@@ -96,6 +96,15 @@ The Home chip shows **one feed**. `fetchFirstPage` tries the sources in this ord
 
 **State**: `videos` (the feed in server order), `source`, `isLoading`, `isLoadingMore`, `hasMorePages`, `didFailLoadingMore`, and `shortsVideos` (a `#shorts` search for the Shorts row).
 
+### ContinueWatchingViewModel (`NonstopIOS/Sources/NonstopIOSCore/ContinueWatchingViewModel.swift`)
+The "Continue Watching" row at the top of Home. It uses on-device data only, so it also shows when the user is signed out, and a feed refresh does not change it.
+
+- `LocalWatchHistoryStore` gives the videos and their order. `VideoStateStore` gives the positions. A video needs both.
+- Shorts, live streams and finished videos are not in the row. The maximum is `maxItems`.
+- `VideoStateStore` posts `.videoStateDidChange` after each save or clear, and the row loads the positions again.
+- "Remove from Continue Watching" and "Not Interested" clear the position. The video stays in History.
+- The row is hidden when Watch History is not enabled.
+
 ### BrowseViewModel (`Sources/NonstopIOS/ViewModels/BrowseViewModel.swift`)
 Full-page feed driver (mirrors Android BrowseFragment).
 

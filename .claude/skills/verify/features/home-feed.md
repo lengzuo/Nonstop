@@ -10,6 +10,7 @@ Home shows a chip bar and a grid of videos. Signed in, Home shows the subscripti
 - `home-paging` loads one more page when the user gets to the end, and shows `feed.loadingMore`, then `feed.noMoreVideos` or `feed.loadMoreFailed` with `feed.retryLoadMore`.
 - `home-subscribe-hint` shows `feed.subscribeHint` when a signed-in account has no subscription video.
 - `home-shorts-row` shows a row of Shorts that scrolls sideways.
+- `home-continue-watching` shows `feed.continueWatchingRow` with the unfinished videos, signed in or signed out. A card opens the player at the saved position.
 - `home-open-video` opens a card in the player.
 
 ## How to get to it (user POV)
@@ -34,6 +35,8 @@ Preconditions:
 - **Recommended chip.** Tap `chip.Recommended`. Run `V test NonstopUITests/RecommendedChipUITests`. The suite injects video IDs with `--uitesting-inject-recommended-ids=`, so it proves the chip, the grid and the tap, not the network feed.
 - **Recommended signed out.** Run `V test NonstopUITests/RecommendedChipUITests/testRecommendedLoadMoreWhenNotSignedIn`.
 - **Shorts row.** Run `V test NonstopUITests/HomeShortsUITests/test_HomeTab_ShortsRowVisible`. The suite uses `--uitesting-signed-in`.
+- **Continue Watching.** Run `V test NonstopUITests/HomeInteractionsUITests/testContinueWatchingCardResumesAtSavedPosition`. The test plays a video from Search, closes it and resumes it from the card. The other `testContinueWatching...` methods and `testRemoveFromContinueWatchingRemovesCard` cover signed out, refresh, landscape and Remove.
+- **Current Queue row.** Run `V test NonstopUITests/HomeInteractionsUITests/testCurrentQueueRowOpensQueueFromPlaylists`. It also operates signed out.
 - **Proof.** Run `V logs`. The `Home` category has `fetchFirstPage <source>: videos=N` and `load complete: source=... hasMore=...`. The `InnerTube` category has `parseVideoGroup ... nextPage=yes|no`.
 
 ## Gotchas
@@ -42,5 +45,6 @@ Preconditions:
 - The simulator was signed out at generation, so `home-load` on a real account is not verified.
 - `--uitesting-signed-in` sets a flag only. Home then shows recommended or popular videos, never the subscriptions of an account.
 - The footer states have no journey yet. Add test methods to `HomeFeedAndSettingsUITests` for `feed.noMoreVideos`, `feed.loadMoreFailed` and `feed.subscribeHint`.
+- `home-continue-watching`: the thumbnail of a card always reports "not hittable". A tap near the channel name opens the channel. Use the duration badge, as `HomeInteractionsUITests` does.
 - A sideways swipe on the Shorts row must not change the chip. Assert the selected chip after the swipe.
 - Feeds are live data. Assert structure, not content.
