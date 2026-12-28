@@ -39,6 +39,7 @@ public final class WatchtimeTracker {
     // MARK: - Private state
 
     private let api: InnerTubeAPI
+    private let states: VideoStateStore
 
     private var videoId: String = ""
     private var cpn: String = ""
@@ -52,11 +53,16 @@ public final class WatchtimeTracker {
     private var didReportFinal = false
     /// Throttle state for `checkpointIfDue`.
     private var lastCheckpointAt: Date?
+    /// True until the player is at the position where the video must start. Until then the
+    /// playhead is not the progress of the user: saving it would replace the position that the
+    /// player is about to resume from.
+    private var isWaitingForStart = false
 
     // MARK: - Init
 
-    public init(api: InnerTubeAPI) {
+    public init(api: InnerTubeAPI, states: VideoStateStore = .shared) {
         self.api = api
+        self.states = states
     }
 
     // MARK: - Transition (load → new video)
@@ -71,12 +77,16 @@ public final class WatchtimeTracker {
     ///
     /// The returned closure owns its own copy of the old session state, so calling
     /// `begin()` / `setTrackingURLs()` for the new video immediately after is safe.
+    ///
+    /// Pass `waitsForStart: true` when the player can still move to a start position. The
+    /// session then records nothing until `startApplied(videoId:)`.
     @discardableResult
     public func transition(
         to newVideoId: String,
         cpn newCPN: String,
         flushPosition: TimeInterval,
-        flushDuration: TimeInterval
+        flushDuration: TimeInterval,
+        waitsForStart: Bool = false
     ) -> @Sendable () async -> Void {
         // Capture old session synchronously.
         let oldVideoId = videoId
@@ -84,7 +94,9 @@ public final class WatchtimeTracker {
         let oldURLs = trackingURLs
         let oldSegStart = segmentStart
         let oldDidReportFinal = didReportFinal
+        let wasWaitingForStart = isWaitingForStart
         let api = self.api
+        let states = self.states
 
         // Reset to new session synchronously — no race with the returned closure.
         videoId = newVideoId
@@ -94,19 +106,20 @@ public final class WatchtimeTracker {
         recordOpenedAt = nil
         didReportFinal = false
         lastCheckpointAt = nil
+        isWaitingForStart = waitsForStart
 
         trackerLog.notice(
             "transition: \(oldVideoId, privacy: .public) → \(newVideoId, privacy: .public) cpn=\(newCPN.prefix(8), privacy: .public)…"
         )
 
         return {
-            guard !oldVideoId.isEmpty, flushDuration > 0, !oldDidReportFinal else { return }
+            guard !oldVideoId.isEmpty, flushDuration > 0, !oldDidReportFinal, !wasWaitingForStart else { return }
             let segStart = oldSegStart ?? Self.initialSegmentStart(for: flushPosition)
             let isFinal = Self.isNearEnd(position: flushPosition, duration: flushDuration)
             trackerLog.notice(
                 "transition flush: videoId=\(oldVideoId, privacy: .public) st=\(Int(segStart))s et=\(Int(flushPosition))s final=\(isFinal, privacy: .public)"
             )
-            await VideoStateStore.shared.save(videoId: oldVideoId, position: flushPosition, duration: flushDuration)
+            await states.save(videoId: oldVideoId, position: flushPosition, duration: flushDuration)
             // The playback ping must precede the watchtime ping — YouTube ignores
             // standalone watchtime pings.
             await api.reportPlaybackStarted(
@@ -119,6 +132,20 @@ public final class WatchtimeTracker {
                 segmentEnd: isFinal ? flushDuration : flushPosition,
                 final: isFinal)
         }
+    }
+
+    // MARK: - Start position
+
+    /// The player is about to continue the current video on a new source.
+    public func waitForStart() {
+        isWaitingForStart = true
+    }
+
+    /// The player is at the start position, so the playhead is the progress of the user.
+    /// `videoId` keeps a late seek callback of the previous video from starting this session.
+    public func startApplied(videoId: String) {
+        guard videoId == self.videoId else { return }
+        isWaitingForStart = false
     }
 
     // MARK: - Tracking URLs
@@ -144,7 +171,7 @@ public final class WatchtimeTracker {
     /// at most once per `checkpointInterval`, so a tick can be wired up directly.
     /// The near-end final ping is never throttled.
     public func checkpointIfDue(position: TimeInterval, duration: TimeInterval) async {
-        guard !didReportFinal else {
+        guard !didReportFinal, !isWaitingForStart else {
             return
         }
         guard duration > 0 else {
@@ -176,7 +203,7 @@ public final class WatchtimeTracker {
         guard duration > 0 else {
             return
         }
-        guard !didReportFinal else {
+        guard !didReportFinal, !isWaitingForStart else {
             return
         }
 
@@ -214,7 +241,7 @@ public final class WatchtimeTracker {
             recordOpenedAt = Date()
         }
 
-        await VideoStateStore.shared.save(videoId: vid, position: position, duration: duration)
+        await states.save(videoId: vid, position: position, duration: duration)
 
         if needsNewRecord || isFinal {
             trackerLog.notice(

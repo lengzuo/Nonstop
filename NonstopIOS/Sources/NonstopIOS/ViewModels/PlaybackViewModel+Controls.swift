@@ -86,6 +86,8 @@ extension PlaybackViewModel {
     /// want the overlay to appear (user-initiated gestures) must call
     /// `showControls()` themselves after this.
     public func seek(to time: TimeInterval) {
+        // The user moved before the item was ready: start there.
+        if savedPositionToRestore != nil { savedPositionToRestore = time }
         player.seek(
             to: CMTime(seconds: time, preferredTimescale: 600),
             toleranceBefore: .zero,
@@ -96,7 +98,8 @@ extension PlaybackViewModel {
     }
 
     public func seekRelative(seconds: TimeInterval) {
-        seek(to: max(0, currentTime + seconds))
+        let position = didBecomeReady ? currentTime : savedPositionToRestore ?? currentTime
+        seek(to: max(0, position + seconds))
         showControls()
     }
 

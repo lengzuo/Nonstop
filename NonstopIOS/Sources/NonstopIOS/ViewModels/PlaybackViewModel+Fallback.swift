@@ -676,6 +676,7 @@ extension PlaybackViewModel {
                     switch st {
                     case .readyToPlay:
                         playerLog.notice("[benchmark] readyToPlay — BotGuardWV/proxy-HLS — videoId=\(video.id)")
+                        markItemReady()
                         timeToPlayMs = Int(Date().timeIntervalSince(videoLoadStartedAt) * 1000)
                         if timeToPlayMs > 4_000 {
                             AppLogger.recordSlowVideoLoad(
@@ -880,12 +881,8 @@ extension PlaybackViewModel {
     func retryWith403Recovery(video: Video, originalError: Error?) async {
         playerLog.notice("403 recovery (quality switch) — exhaustive retry for \(video.id)")
         // Capture the current playback position so the new stream resumes from here.
-        // Without this, attemptComposition / attemptURL have no seekTo target and the
-        // new item starts from t=0 — causing the position-preservation assertion to fail.
-        let pos = currentTime
-        if pos > 0 {
-            savedPositionToRestore = pos
-        }
+        // Without this the new item starts from t=0.
+        keepPositionForNewSource()
         retryAttempts = 0
         await exhaustiveRetry(video: video, originalError: originalError)
     }
@@ -1226,10 +1223,7 @@ extension PlaybackViewModel {
                         }
                     }
                 }
-                if let pos = savedPositionToRestore, pos > 0 {
-                    savedPositionToRestore = nil
-                    seek(to: pos)
-                }
+                markItemReady()
                 loadAudioTracks(from: item)
                 needsQuickStartup = false
                 isLoading = false
@@ -1568,10 +1562,7 @@ extension PlaybackViewModel {
                             }
                         }
                     }
-                    if let pos = savedPositionToRestore, pos > 0 {
-                        savedPositionToRestore = nil
-                        seek(to: pos)
-                    }
+                    markItemReady()
                     loadAudioTracks(from: compositeItem)
                     needsQuickStartup = false
                     isLoading = false
@@ -2381,6 +2372,7 @@ extension PlaybackViewModel {
             case .readyToPlay:
                 playerLog.notice("[benchmark] readyToPlay — webView/HLS — videoId=\(video.id) title=\(video.title)")
                 playerLog.notice("✅ [webView/HLS] readyToPlay")
+                markItemReady()
                 // Refresh duration from AVPlayerItem — the YouTube API metadata may be
                 // absent (nil) or inaccurate, leaving duration=0 and breaking scrubbing.
                 let itemDur = item.duration.seconds
@@ -2657,6 +2649,7 @@ extension PlaybackViewModel {
             case .readyToPlay:
                 playerLog.notice("[benchmark] readyToPlay — ytDlp/HLS — videoId=\(video.id) title=\(video.title)")
                 playerLog.notice("✅ [ytDlp[sim]/HLS] readyToPlay")
+                markItemReady()
                 needsQuickStartup = false
                 isLoading = false
                 player.rate = Float(settings.playbackSpeed)

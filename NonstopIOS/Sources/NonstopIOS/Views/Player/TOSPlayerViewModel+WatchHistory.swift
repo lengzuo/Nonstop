@@ -20,6 +20,8 @@ private let tosLog = Logger(subsystem: appSubsystem, category: "TOSPlayer")
 //   "ready"      → beginWatchtimeTracking(): tracker.transition(...) opens the
 //                  session (the returned flush closure is a no-op — no prior video
 //                  in this instance's lifetime), then resolves cached tracking URLs.
+//   "tick"       → confirmStartPosition(at:state:): the tracker saves nothing until the
+//                  playhead is at the start position.
 //   onDisappear  → saveProgress(): single checkpoint with the final position/duration,
 //                  mirroring stop()'s "save on close" semantics.
 
@@ -82,7 +84,7 @@ extension TOSPlayerViewModel {
         // session state) so cpn/videoId bookkeeping stays identical to the standard path.
         let flush = tracker.transition(
             to: videoId, cpn: InnerTubeAPI.generateCPN(),
-            flushPosition: 0, flushDuration: 0)
+            flushPosition: 0, flushDuration: 0, waitsForStart: isWaitingForStart)
         Task { await flush() }
         tosLog.notice("[watchtime] session opened for \(self.videoId)")
 
@@ -121,6 +123,28 @@ extension TOSPlayerViewModel {
                     "[likeDislike] seeded likeStatus=\(String(describing: status), privacy: .public) from cached nextInfo"
                 )
             }
+        }
+    }
+
+    /// The embed can land this far before the start position (whole seconds, keyframes).
+    private static let startTolerance: Double = 5
+
+    /// Reads the saved position before the embed loads, so that a slow page cannot miss it.
+    func resolveStartPosition() async {
+        guard startTime <= 0 else { return }
+        startTime = await VideoStateStore.shared.state(for: videoId)?.position ?? 0
+    }
+
+    /// Lets the tracker save progress once the playhead is at the start position. Seeks there
+    /// once if the embed did not use its `start` parameter.
+    func confirmStartPosition(at time: Double, state: YTPlayerState) {
+        guard isWaitingForStart else { return }
+        if time + Self.startTolerance >= startTime {
+            isWaitingForStart = false
+            tracker.startApplied(videoId: videoId)
+        } else if state == .playing, !didSeekToStart {
+            didSeekToStart = true
+            seekTo(startTime)
         }
     }
 

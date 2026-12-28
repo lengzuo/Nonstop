@@ -11,3 +11,6 @@ All notable changes to Nonstop are documented here.
 
 ### Removed
 - Firebase Analytics and Crashlytics, with the "Disable Analytics & Crash Reporting" and "Send Diagnostic Report" settings
+
+### Fixed
+- A video could start at the beginning and lose its saved position when it played from a fallback source, or when another video was opened while it loaded

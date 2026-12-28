@@ -182,6 +182,7 @@ extension TOSPlayerViewModel {
                 setDurationIfNewlyKnown(tickDuration)
             }
             let newState = YTPlayerState(raw: s)
+            confirmStartPosition(at: t, state: newState)
             if newState == .playing { checkpointIfDue() }
             if !hasReceivedFirstTick {
                 hasReceivedFirstTick = true
@@ -220,7 +221,7 @@ extension TOSPlayerViewModel {
                 DarwinSignal.post("tosplayer.timeadvanced")
             }
             playerState = newState
-            checkSponsorSkip(at: t)
+            if !isWaitingForStart { checkSponsorSkip(at: t) }
             // Confirm/observe the landing of any in-flight auto-skip seek (no-op when
             // none is pending — see PendingSkipLog for why this must happen here, on
             // the next observed tick, rather than synchronously after seekTo()).

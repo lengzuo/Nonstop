@@ -186,7 +186,11 @@ final class TOSPlayerViewModel: NSObject {
     /// Video IDs already played in this session — filtered from suggestions so
     /// the same videos don't cycle back on repeated swipes.
     var seenVideoIds: Set<String> = []
-    private let startTime: Double
+    /// Where the video must start. Set by `resolveStartPosition` before the embed loads.
+    var startTime: Double
+    /// True until the playhead is at `startTime`. Until then nothing is saved.
+    var isWaitingForStart = true
+    var didSeekToStart = false
     /// #94: when true, this video plays without opening a WatchtimeTracker session —
     /// no watch-history entry, no resume-position checkpoint. Set once at init from
     /// the "Play Incognito" context-menu action; does not propagate to whatever plays
@@ -460,6 +464,7 @@ final class TOSPlayerViewModel: NSObject {
             Task { @MainActor in
                 await self.syncYouTubeCookiesIntoWKWebView()
                 tosLog.notice("[vm] cookies synced, calling loadEmbed")
+                await self.resolveStartPosition()
                 self.loadEmbed(videoId: self.videoId, startTime: self.startTime)
                 tosLog.notice("[vm] loadEmbed returned")
             }
@@ -579,6 +584,7 @@ final class TOSPlayerViewModel: NSObject {
     func seekTo(_ seconds: Double) {
         let target = Self.clampedSeekTarget(currentTime: currentTime, delta: seconds - currentTime, duration: duration)
         manuallySkippedSegment = nil
+        if isWaitingForStart { startTime = target }
         recordSeek(to: target, from: currentTime)
         eval(
             "seekTo(\(seconds))",
