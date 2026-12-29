@@ -7,6 +7,12 @@ Package `NonstopIOS/` (targets `NonstopIOSCore` = Foundation-only models/API/sto
 Architecture map: docs/architecture.md · Glossary: CONTEXT.md · Decisions: docs/adr/ · Docs index: docs/README.md
 `docs/modernization/**` and `tasks/**` live in the private repo, not in this checkout. Workstream IDs (WS1–WS8) refer to that plan.
 
+## Current focus
+- The focus is the iPhone and iPad app. Apple TV (tvOS) is on hold since 2026-12-29, until the maintainer says otherwise.
+- Do not build, test or change the tvOS app. Do not run `just build-tvos`, and do not list it as a step that remains.
+- Shared code still contains tvOS branches (`#if os(tvOS)`). Leave them as they are, and do not remove them.
+- If a change to shared code can affect tvOS, say in the pull request that tvOS was not checked.
+
 ## Commands (always via `just`; run `just` to list)
 - `just ci` — secrets check + doc links + format check + lint + unit tests. Run before every commit.
 - `just build` / `just build-tvos` — simulator builds, no signing needed.
