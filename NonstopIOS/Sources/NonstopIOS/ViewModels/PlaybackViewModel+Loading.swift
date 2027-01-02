@@ -75,6 +75,8 @@ extension PlaybackViewModel {
             wkHLSEarlyTaskVideoId = nil
             #endif
             currentVideo = video
+            // stop() can park an item that became ready only later.
+            applyStartPosition()
             isLoading = false
             isPlaying = false
             videoEnded = false
@@ -118,12 +120,12 @@ extension PlaybackViewModel {
             let dur = self.duration
             let flush = tracker.transition(
                 to: video.id, cpn: InnerTubeAPI.generateCPN(),
-                flushPosition: pos, flushDuration: dur)
+                flushPosition: pos, flushDuration: dur, waitsForStart: true)
             Task { await flush() }
         } else {
             tracker.transition(
                 to: video.id, cpn: InnerTubeAPI.generateCPN(),
-                flushPosition: 0, flushDuration: 0)
+                flushPosition: 0, flushDuration: 0, waitsForStart: true)
         }
 
         // #150: on-device history, kept alongside the account reporting (which YouTube
@@ -140,6 +142,7 @@ extension PlaybackViewModel {
         videoEnded = false
         wasPlayingBeforeSuspend = false
         currentTime = 0
+        savedPositionToRestore = nil
         duration = 0
         error = nil
         playerInfo = nil
@@ -231,6 +234,8 @@ extension PlaybackViewModel {
     /// Resets the retry guard and reloads the current video from scratch.
     public func retryLoad() {
         guard let video = currentVideo else { return }
+        keepPositionForNewSource()
+        requestedStartTime = savedPositionToRestore
         error = nil
         retryAttempts = 0
         exhaustiveRetryTask?.cancel()
@@ -367,6 +372,7 @@ extension PlaybackViewModel {
         // when already set up.
         setupRateObserver()
         isLoading = true
+        await resolveStartPosition(for: video)
         stallCount = 0
         firstRapidStallTime = nil
         needsQuickStartup = true
@@ -749,16 +755,6 @@ extension PlaybackViewModel {
                 sponsorCached = true  // disabled/excluded — no fetch needed in Phase 2
             }
 
-            // Restore saved watch position (mirrors VideoStateController)
-            let savedState = await VideoStateStore.shared.state(for: video.id)
-            if let start = requestedStartTime, start > 0 {
-                savedPositionToRestore = start
-                requestedStartTime = nil
-                playerLog.notice("Starting at requested position \(Int(start))s for \(video.id)")
-            } else if let pos = savedState?.position, pos > 5 {
-                savedPositionToRestore = pos
-                playerLog.notice("Restoring position \(Int(pos))s for \(video.id)")
-            }
             // Filter the quality picker to only heights that the HLS manifest actually
             // offers. The iOS player response lists all adaptive CDN formats at every
             // quality, but the HLS variant playlist may omit qualities the CDN has not
@@ -937,10 +933,6 @@ extension PlaybackViewModel {
                                     break
                                 }
                             }
-                        }
-                        if let pos = self.savedPositionToRestore, pos > 0 {
-                            self.savedPositionToRestore = nil
-                            self.seek(to: pos)
                         }
                         // Load alternate audio renditions (dubbed / translated tracks).
                         self.loadAudioTracks(from: item)  // Dismiss the spinner: the first frame is ready to display.

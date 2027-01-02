@@ -69,6 +69,8 @@ The pipeline as it exists today (**legacy cascade** — pre-WS4; WS4 replaces th
 3. `exhaustiveRetry` (`PlaybackViewModel+Fallback.swift:88-528`, ~440 lines) tries stream methods in a hand-written, ordered cascade — roughly 20 branches across 13 named stream methods (`StreamMethodProbeSupport.knownMethods`) plus 6 unnamed ones (proxy-HLS, DASH composition, muxed itag-18, yt-dlp-style, n-descrambled, embed). One race of three paths runs concurrently; the 7-InnerTube-client list is written twice in different shapes (a `TaskGroup` and a serial loop) that must be kept in sync by hand.
 4. Whichever path succeeds calls into the repeated-six-times `.readyToPlay` bookkeeping ritual (duration refresh, seek restore, load audio tracks, clear loading state, record timing) — one of the concrete duplication problems WS4 targets first.
 
+The start position has one owner. `resolveStartPosition` (`PlaybackViewModel+StartPosition.swift`) reads it before the first source is tried, and `markItemReady` applies it to the item that becomes ready, so each new source must call `markItemReady`. `WatchtimeTracker` saves no progress until then. The TOS player does the same with `confirmStartPosition`.
+
 Three players — AVPlayer, TOS, Shorts embed — each independently wire watch-history and Now Playing rather than sharing one interface (TOS and Shorts share SponsorBlock in `EmbedSponsorBlockPlayer`); WS5 introduces `PlaybackSession` to unify them once WS4's seams exist.
 
 Full evidence and line numbers: `docs/modernization/AUDIT.md` §2.2.

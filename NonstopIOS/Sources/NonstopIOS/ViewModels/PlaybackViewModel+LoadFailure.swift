@@ -11,11 +11,11 @@ public enum AVPlayerLoadFailure: Equatable, Sendable {
 
 extension PlaybackViewModel {
 
-    /// Records that the current load produced a ready item. From then on no failure of
-    /// this load hands the video to TOS (ADR-0007).
+    /// Each path calls this when its item is ready. Moves the item to the start position. From
+    /// then on no failure of this load hands the video to TOS (ADR-0007).
     func markItemReady() {
-        guard !didBecomeReady else { return }
         didBecomeReady = true
+        applyStartPosition()
     }
 
     func reportLoadFailureIfNothingPlayed(_ failure: AVPlayerLoadFailure = .noPlayableStream) {

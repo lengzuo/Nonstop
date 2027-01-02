@@ -343,7 +343,7 @@ public final class PlaybackViewModel {
     }
     /// Available sleep timer durations in minutes.
     public static let sleepTimerOptions: [Int] = [15, 30, 45, 60]
-    /// Position to seek to once the AVPlayerItem is ready.
+    /// Position to seek to once the AVPlayerItem is ready. See PlaybackViewModel+StartPosition.
     var savedPositionToRestore: TimeInterval? = nil
     /// Start position asked for by the caller of `load(video:startTime:)`. It wins over
     /// the position stored in watch history.

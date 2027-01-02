@@ -19,7 +19,12 @@ extension PlaybackViewModel {
             let seconds = time.seconds
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if self.player.currentItem?.status == .readyToPlay { self.markItemReady() }
+                // Only for the first item of a load. Later, the ready item can be the old one that a
+                // new source is about to replace, and it must not use up the start position.
+                if !self.didBecomeReady, self.player.currentItem?.status == .readyToPlay {
+                    self.markItemReady()
+                    return
+                }
                 // Don't overwrite the slider position or trigger SponsorBlock auto-seeks
                 // while the user is scrubbing. Auto-seeks call seek() → showControls() →
                 // scheduleControlsHide(), which cancels and restarts the 4 s hide-timer
@@ -119,6 +124,7 @@ extension PlaybackViewModel {
                                         "Stall loop \(recoveryCount)× in \(Int(elapsed))s — format unrecoverable, escalating"
                                 ]
                             )
+                            self.keepPositionForNewSource()
                             self.exhaustiveRetryTask = Task {
                                 await self.exhaustiveRetry(video: video, originalError: loopError)
                             }

@@ -44,7 +44,6 @@ extension PlaybackViewModel {
     /// Loads the adaptive audio stream of `video` as the only item. Returns `false`
     /// when no client returns an audio stream that AVPlayer accepts.
     func loadAudioOnlyFirst(video: Video, cached: CachedVideoData) async -> Bool {
-        let start = await audioOnlyStartTime(for: video)
         for source in audioSources(for: video, cached: cached) {
             guard currentVideo?.id == video.id, !Task.isCancelled else { return true }
             let resolved: (info: PlayerInfo, audioURL: URL?)
@@ -64,7 +63,7 @@ extension PlaybackViewModel {
             duration = info.video.duration ?? 0
             availableCaptions = info.captionTracks
             autoApplyCaptionPreference(tracks: info.captionTracks)
-            if await tryLoadAudioURL(url, userAgent: source.userAgent, for: video, seekTo: start) {
+            if await tryLoadAudioURL(url, userAgent: source.userAgent, for: video) {
                 audioOnlyLog.notice(
                     "[audioOnly] loaded audio-only item first via \(source.label) — no HLS video item for \(video.id)")
                 return true
@@ -144,20 +143,9 @@ extension PlaybackViewModel {
         return parseHLSBestAudioPlaylistURL(from: text, baseURL: manifestURL)
     }
 
-    private func audioOnlyStartTime(for video: Video) async -> TimeInterval {
-        if let start = requestedStartTime, start > 0 {
-            requestedStartTime = nil
-            return start
-        }
-        let saved = await VideoStateStore.shared.state(for: video.id)?.position ?? 0
-        return saved > 5 ? saved : 0
-    }
-
     /// Builds an `AVURLAsset` for the audio URL, checks playability, and makes it the
     /// current item. Returns `true` once the item is installed.
-    private func tryLoadAudioURL(
-        _ url: URL, userAgent: String, for video: Video, seekTo seekTime: TimeInterval
-    ) async -> Bool {
+    private func tryLoadAudioURL(_ url: URL, userAgent: String, for video: Video) async -> Bool {
         let opts: [String: Any] = [
             "AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent]
         ]
@@ -181,7 +169,6 @@ extension PlaybackViewModel {
                     audioOnlyLog.notice(
                         "[benchmark] readyToPlay — audio-only — videoId=\(video.id) title=\(video.title)")
                     audioOnlyLog.notice("✅ Audio-only AVPlayerItem readyToPlay")
-                    if seekTime > 0 { self.seek(to: seekTime) }
                     self.player.rate = Float(self.settings.playbackSpeed)
                     self.isPlaying = true
                     self.loadAudioTracks(from: item)
