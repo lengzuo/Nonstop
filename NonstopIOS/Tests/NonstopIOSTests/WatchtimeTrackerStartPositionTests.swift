@@ -31,7 +31,8 @@ struct WatchtimeTrackerStartPositionTests {
     init() async {
         let config = URLSessionConfiguration.ephemeral
         config.protocolClasses = [OfflineURLProtocol.self]
-        tracker = WatchtimeTracker(api: InnerTubeAPI(session: URLSession(configuration: config)), states: states)
+        tracker = WatchtimeTracker(
+            api: InnerTubeAPI(authToken: nil, session: URLSession(configuration: config)), states: states)
         await states.save(videoId: "video", position: Self.saved, duration: Self.duration)
         _ = tracker.transition(to: "video", cpn: "cpn", flushPosition: 0, flushDuration: 0, waitsForStart: true)
     }
